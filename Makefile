@@ -193,6 +193,7 @@ endif
 	sh tests/call_test.sh
 	sh tests/alias_test.sh
 	sh tests/caller_test.sh
+	sh tests/country_test.sh
 	sh tests/irq_test.sh
 	sh tests/vox_test.sh
 	sh tests/autooffs_test.sh

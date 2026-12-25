@@ -393,6 +393,10 @@ int main(int argc, char **argv)
 				void aprs_heard_m17(const char *, int32_t, int32_t, int, int, int, int, const char *); aprs_heard_m17(cl, (int32_t)(la * 1e5), (int32_t)(lo * 1e5), ty, ty == 1 ? 90 : -1, ty == 1 ? 50 : -1, 120, tx); ui_tick(400); ui_redraw(); continue;
 			}
 			if (!strcmp(t, "who")) { printf("%s|", rv.name); continue; }	// tests: the channel the radio is on
+			if (!strncmp(t, "cty:", 4)) {	// tests: the country of a DMR ID, "NL Netherlands|", "-|" if not known
+				const char *dmr_country(uint32_t), *dmr_country_code(uint32_t); uint32_t id = (uint32_t)strtoul(t + 4, 0, 10);
+				if (dmr_country(id)) printf("%s %s|", dmr_country_code(id), dmr_country(id)); else printf("-|"); continue;
+			}
 			if (!strcmp(t, "bigcall")) { printf("%d|", ui_is_app(A_CALLER)); continue; }	// tests: the big caller screen is up
 			if (!strncmp(t, "ta:", 3)) {	// tests: a talker alias (_ for a space) as alias_call() reads it: "CALL=name|", "-|" if no callsign
 				int alias_call(const char *alias, char *call, int size, const char **name);
