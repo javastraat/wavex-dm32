@@ -251,7 +251,7 @@ uint16_t cal_drive(uint32_t hz, int level) { return (uint16_t)(1400 + 800 * leve
 static int sim_high = 1; void cal_set_high_full(int on) { sim_high = on; } int cal_high_full(void) { return sim_high; }	// 1.5 (PR #86)
 // 1.5: the radio-chip and DMR additions (the sim has neither chip)
 static int sim_atten; void rf_atten(int on) { sim_atten = on; } int rf_atten_on(void) { return sim_atten; }
-void rf_fm_rx_db(int db) { (void)db; } void rf_trim_tenths(int t) { (void)t; } void c7_tone_level(uint8_t l) { (void)l; }
+void rf_fm_rx_db(int db) { (void)db; } void rf_fm_range_db(int db) { (void)db; } void rf_trim_tenths(int t) { (void)t; } void c7_tone_level(uint8_t l) { (void)l; }
 dmr_ev_t dmr_ev; uint32_t dmr_my_id;
 void dmr_set_my_id(uint32_t id) { dmr_my_id = id; } void dmr_text_format(int f) { (void)f; }
 int dmr_reply_poll(uint32_t tx_hz, int power, int allowed) { (void)tx_hz; (void)power; (void)allowed; return 0; }
@@ -307,6 +307,7 @@ int voice_room_frames(int frames) { (void)frames; return 1; }
 void voice_idle_check(void) {}
 void voice_agc(int on) { (void)on; }
 void voice_gain_db(int db) { (void)db; }	// EA7JRS (#76)
+void voice_range_db(int db) { (void)db; }
 void irq_set(int n, void (*f)(void)) {} void irq_enable(int n, int on) {}
 int dmr_emergency;
 void backlight(int on) {}

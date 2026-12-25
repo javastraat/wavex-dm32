@@ -169,6 +169,7 @@ test: sim
 	sh tests/aprsf_test.sh
 	sh tests/dmrroute_test.sh
 	sh tests/beeplvl_test.sh
+	sh tests/volrange_test.sh
 	sh tests/notes_test.sh
 	sh tests/privcall_test.sh
 	sh tests/scan_test.sh
