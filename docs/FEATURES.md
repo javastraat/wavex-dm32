@@ -6,7 +6,7 @@
 ## Next (not released yet)
 - [b] Big caller screen: Settings > Display & sound > Big caller (off at first). A DMR call fills the screen with the callsign large, the name, country, distance and ID, the S-meter with dBm, the talk group, TS/CC and how much voice came through. It stays 3 seconds after the call ends, and any key or PTT goes home.
 - [b] Talker alias: a caller who isn't in the ID list shows the callsign and name from their alias ("N0CALL Joe" → N0CALL, Joe) and not only the number.
-- [b] The country of a DMR ID for every country code, not only about 60.
+- [b] The country of a DMR ID for every ITU mobile country code and the extra blocks RadioID hands out beyond them (USA 110-115 and 320-329, Canada 102, Spain 215, Italy 223-224, UK 236-237, UAE 430-431, China 461, ...), not only about 60. 376 is the US Virgin Islands, as in the ID list.
 - [b] Volume range (Settings > Display & sound): Loud, Mid, Low or Indoor makes the whole turn of the volume knob 0, 6, 12 or 18 dB quieter, so a small twist indoors is no longer suddenly loud. FM, AM, digital voice, the beeps and the FM radio; transmit audio stays as it is.
 
 ## 1.8
