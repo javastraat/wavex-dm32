@@ -3,6 +3,11 @@
 [x] works on the radio  [b] built and checked in the simulator, not yet on the radio  [ ] to do
 
 
+## Next (not released yet)
+- [b] Big caller screen: Settings > Display & sound > Big caller (off at first). A DMR call fills the screen with the callsign large, the name, country, distance and ID, the S-meter with dBm, the talk group, TS/CC and how much voice came through. It stays 3 seconds after the call ends, and any key or PTT goes home.
+- [b] Talker alias: a caller who isn't in the ID list shows the callsign and name from their alias ("N0CALL Joe" → N0CALL, Joe) and not only the number.
+- [b] The country of a DMR ID for every country code, not only about 60.
+
 ## 1.8
 - [x] What people reported on 1.7 is fixed (#241): DMR channels no longer turn into TG 0 or "-", dual watch doesn't hang on a busy side B or miss the start of calls, leaving APRS or the Pager puts you back on your channel, and sides A and B each keep their own squelch. A clock you type is kept with the radio off.
 - [x] The radio doesn't transmit by itself on DMR: the APRS app's emergency beeps and open microphone, the Morse app's CW beacon, fox and ARTS could key up a DMR talk group. They now work on FM only. The emergency position still goes out over DMR, once a minute. Share GPS follows your own voice only, and timed positions over DMR are at least a minute apart.

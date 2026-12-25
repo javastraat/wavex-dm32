@@ -173,7 +173,7 @@ void c7_fm_rx(int w) {}
 void c7_play(int on) {}
 int c7_audio_half(int16_t *o) { return 0; }
 uint32_t board_ticks(void) { return 0; }
-uint32_t millis(void) { return 0; }	// 1.3.1 (ui_pc_note: the PC notes are drawn on the radio only)
+uint32_t sim_ms; uint32_t millis(void) { return sim_ms; }	// 1.3.1; the time the script let pass (sim.c, sim_ui_tick)
 int sim_codec; int codec_ready(void) { return sim_codec; }
 const char *codec_status(void) { return "no codec (sim)"; }
 int codec_selftest(void) { return 0; }
@@ -198,6 +198,13 @@ void dmr_start(uint32_t hz, int cc, int ts) { sim_dmr = 1; at = hz;	/* EA7JRS: t
 	dmr_call.active = 1; dmr_call.src = 3106789;
 #ifndef WASM
 	if (getenv("SIM_DMRID")) dmr_call.src = (uint32_t)atol(getenv("SIM_DMRID"));	// pictures: a made-up caller ID
+	if (getenv("SIM_EMERG")) dmr_call.emergency = 1;	// tests, pictures: an emergency call
+	if (getenv("SIM_ENC")) {	// tests, pictures: a call sent encrypted (Privacy in the call's header): SIM_ENC=1 no key here, 2 Basic Privacy with our key
+		void crypt_rx_new(int); void crypt_set(int, uint16_t, uint8_t, const uint8_t *, int);
+		if (atoi(getenv("SIM_ENC")) == 2) { static const uint8_t k[32]; crypt_set(1, 1, 1, k, 0); }	// (1: PRIV_BASIC)
+		crypt_rx_new(1);
+	}
+	if (getenv("SIM_ALIAS")) { strncpy(dmr_call.alias, getenv("SIM_ALIAS"), sizeof dmr_call.alias - 1); dmr_call.alias[sizeof dmr_call.alias - 1] = 0; }	// tests, pictures: the talker alias heard
 #endif
 	dmr_call.dst = 91; dmr_call.group = 1;
 #ifndef WASM
@@ -388,6 +395,9 @@ static int sim_ssdv_hit(uint32_t a, uint32_t n) { if (!sim_ssdv_init) { memset(s
 int flash_erase(uint32_t a) { if (sim_ssdv_hit(a, 4096)) memset(sim_ssdv + (a - 0xFB1000u), 0xFF, 4096); return 1; }
 int flash_program(uint32_t a, const void *b, uint32_t n) { if (sim_ssdv_hit(a, n)) memcpy(sim_ssdv + (a - 0xFB1000u), b, n); return 1; }
 int sim_ssdv_read(uint32_t a, void *b, uint32_t n) { if (!sim_ssdv_hit(a, n)) return 0; memcpy(b, sim_ssdv + (a - 0xFB1000u), n); return 1; }
+// Messages kept over power-off are radio only (src/msgkeep.c is not in the sim). ui_init calls msgkeep_load through a
+// weak reference: GNU ld makes a missing weak symbol NULL, but Apple's ld64 refuses it, so the sim defines it empty.
+void msgkeep_load(void) {}
 uint32_t board_sys_mhz = 168, board_uart_div = 45;
 uint32_t port_rx_count(void) { return 0; }
 uint8_t cal_tx_center(void) { return 0x80; }
