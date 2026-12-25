@@ -7,6 +7,7 @@
 - [b] Big caller screen: Settings > Display & sound > Big caller (off at first). A DMR call fills the screen with the callsign large, the name, country, distance and ID, the S-meter with dBm, the talk group, TS/CC and how much voice came through. It stays 3 seconds after the call ends, and any key or PTT goes home.
 - [b] Talker alias: a caller who isn't in the ID list shows the callsign and name from their alias ("N0CALL Joe" → N0CALL, Joe) and not only the number.
 - [b] The country of a DMR ID for every country code, not only about 60.
+- [b] Volume range (Settings > Display & sound): Loud, Mid, Low or Indoor makes the whole turn of the volume knob 0, 6, 12 or 18 dB quieter, so a small twist indoors is no longer suddenly loud. FM, AM, digital voice, the beeps and the FM radio; transmit audio stays as it is.
 
 ## 1.8
 - [x] What people reported on 1.7 is fixed (#241): DMR channels no longer turn into TG 0 or "-", dual watch doesn't hang on a busy side B or miss the start of calls, leaving APRS or the Pager puts you back on your channel, and sides A and B each keep their own squelch. A clock you type is kept with the radio off.
