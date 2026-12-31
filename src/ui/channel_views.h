@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 #pragma once
+#include "radio.h"
 #include <stdint.h>
 
 void channels_open(int zone);
@@ -18,3 +19,4 @@ void ched_draw(void);
 void ched_key(int key);
 void channel_delete_elapsed(uint32_t ms);
 void channel_name_elapsed(uint32_t ms);
+void ched_new_tetra(const chan_t *c);	// the editor on a new TETRA channel, its zone to pick there too
