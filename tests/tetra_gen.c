@@ -4,10 +4,13 @@
 //   tetra_gen file mcc mnc colour area carrier(25 kHz steps) offset(0..3) encryption(0/1) hiss(kHz) [s|c|e [group talker]]
 // s: a carrier with sync bursts only, its SYSINFO in their second half
 // c, e: a group call on timeslot 2 all the time, clear (made-up speech) or its signaling encrypted
+//   tetra_gen direct file group talker [r|e|h]: a direct mode call (433 MHz or wherever the test puts it) with a pause, made-up
+//   speech; r: through repeater 677, e: encrypted, h: its addresses too
 //   tetra_gen tables file: made-up speech codebooks for SIM_TETRA_TABLES
 #include <stdio.h>
 #include "tetra_signal.h"
 #include "tetra_speech_coder.h"
+#include "tetra_direct_signal.h"
 #include "../src/tetra/tetra_dl.h"
 #define MARKER 20
 
@@ -63,8 +66,46 @@ static void full_burst(const uint8_t *full, const uint8_t *speech, unsigned acce
 	memcpy(b + 230, a, 14); memcpy(b + 266, a + 14, 16);
 	train(b + 244, 0x343A74u, 22);
 }
+static void speech_new(uint8_t slot[TETRA_SLOT_BYTES])
+{
+	uint8_t fr[2][TETRA_FRAME_BYTES];
+	for (unsigned k = 0; k < sizeof fr; k++) fr[k / TETRA_FRAME_BYTES][k % TETRA_FRAME_BYTES] = (uint8_t)rnd16();
+	fr[0][17] &= 0x80; fr[1][17] &= 0x80;
+	speech_encode(fr, false, slot);
+}
+static void speech_direct(uint8_t s[432])
+{
+	uint8_t slot[TETRA_SLOT_BYTES];
+	speech_new(slot);
+	for (unsigned i = 0; i < 432; i++) s[i] = (uint8_t)bit(slot, i);
+}
+static int save(const char *file, const int16_t *in, unsigned n)	// through the radio's receive chain, round and round
+{
+	static int16_t out[SLOTS * 510];
+	for (unsigned i = 0; i < n; i++) {	// (the start follows the end)
+		double y = 0;
+		for (unsigned k = 0; k < sizeof chain / sizeof *chain; k++) y += (double)in[(i + n - k) % n] * chain[k] / 16384;
+		out[i] = (int16_t)(y > 32767 ? 32767 : y < -32768 ? -32768 : y);
+	}
+	FILE *f = fopen(file, "wb");
+	if (!f || fwrite(out, 2, n, f) != n) { perror(file); return 1; }
+	return fclose(f) != 0;
+}
+static int direct(int c, char **v)
+{
+	static int16_t x[SLOTS * 510];
+	who_t w = { .msg = SETUP, .dst = (uint32_t)atoi(v[3]), .src = (uint32_t)atoi(v[4]), .group = true, .hz = 700 };
+	if (c > 5 && v[5][0] == 'r') w.comm = VIA_REPEATER;
+	if (c > 5 && v[5][0] == 'e') w.e2e = true;
+	if (c > 5 && v[5][0] == 'h') w.aie = 2;
+	clear(); speech_bits = speech_direct; seed = 5; at = 4;
+	call(w, 60, TX_CEASED);
+	at = SLOTS;
+	return save(v[2], x, modulate(bits, at * 510, amp, hz, 0.1, x, 1200, 200, 0));
+}
 int main(int c, char **v)
 {
+	if (c > 4 && !strcmp(v[1], "direct")) return direct(c, v);
 	if (c == 3 && !strcmp(v[1], "tables")) {
 		codebooks();
 		FILE *f = fopen(v[2], "wb");
@@ -87,10 +128,8 @@ int main(int c, char **v)
 		unsigned tn = i % 4 + 1, fn = i / 4 % 18 + 1, mn = i / 72 + 1;
 		if (mr[2] && tn == 1 && i % 8 == 4) { full_burst(mr, NULL, 0); continue; }
 		if (mr[2] && tn == 2 && fn != 18) {		// (frame 18 is control on every timeslot)
-			uint8_t fr[2][TETRA_FRAME_BYTES], slot[TETRA_SLOT_BYTES];
-			for (unsigned k = 0; k < sizeof fr; k++) fr[k / TETRA_FRAME_BYTES][k % TETRA_FRAME_BYTES] = (uint8_t)rnd16();
-			fr[0][17] &= 0x80; fr[1][17] &= 0x80;
-			speech_encode(fr, false, slot);
+			uint8_t slot[TETRA_SLOT_BYTES];
+			speech_new(slot);
 			full_burst(NULL, slot, 1u << 12 | MARKER << 6 | MARKER);
 			continue;
 		}
@@ -98,6 +137,7 @@ int main(int c, char **v)
 		if (kind == 's' || (tn == 1 && i % 8 == 0)) {
 			bits_put(d, 4, cc, 6); bits_put(d, 10, tn - 1, 2); bits_put(d, 12, fn, 5); bits_put(d, 17, mn, 6);
 			bits_put(d, 31, mcc, 10); bits_put(d, 41, mnc, 14);
+			for (unsigned k = 0; k < 80; k++) b[14 + k] = k < 8 || k >= 72;	// the frequency correction field
 			encode(d, 120, 11, 3, b + 94);
 			encode(si, 216, 101, code, b + 282);
 			train(b + 214, 0x30673A7067ull, 38);
@@ -110,13 +150,5 @@ int main(int c, char **v)
 		train(b + 244, 0x1E90DEu, 22);
 	}
 	unsigned n = modulate(tx, ntx, NULL, NULL, 0, pcm, 1200, 300, atof(v[9]));
-	static int16_t out[BURSTS * 510];
-	for (unsigned i = 0; i < n; i++) {	// (round and round: the start follows the end)
-		double y = 0;
-		for (unsigned k = 0; k < sizeof chain / sizeof *chain; k++) y += (double)pcm[(i + n - k) % n] * chain[k] / 16384;
-		out[i] = (int16_t)(y > 32767 ? 32767 : y < -32768 ? -32768 : y);
-	}
-	FILE *f = fopen(v[1], "wb");
-	if (!f || fwrite(out, 2, n, f) != n) { perror(v[1]); return 1; }
-	return fclose(f) != 0;
+	return save(v[1], pcm, n);
 }

@@ -23,7 +23,7 @@ static uint32_t rnd(void)
 static unsigned bits_put(uint8_t *b, unsigned at, uint32_t v, unsigned n)
 {
 	while (n--)
-		b[at++] = (v >> n) & 1u;
+		b[at++] = n < 32 ? (v >> n) & 1u : 0;
 	return at;
 }
 

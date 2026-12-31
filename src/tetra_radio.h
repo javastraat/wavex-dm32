@@ -17,7 +17,9 @@ void tetra_poll(void);			// every main loop pass while it is on
 int tetra_band(void);			// tetra_bands[]
 void tetra_set_band(int band);
 void tetra_find(void);			// list the cells of the band
-void tetra_listen(uint32_t hz);		// stay on a carrier
+void tetra_listen(uint32_t hz);		// stay on a network's carrier
+void tetra_direct(uint32_t hz);		// stay on a direct mode channel: radios that talk without a network
+void tetra_bursts(uint32_t *bursts, uint32_t *good, uint32_t *bad);	// direct mode: transmissions seen, blocks right and wrong
 int tetra_found(int i, tetra_scan_cell_t *c);	// the cells listed, the strongest first; 0 past the end
 int tetra_view(tetra_view_t *v);	// 0: not running
 int tetra_load(void);			// the decoder's share of the CPU in the last second, percent

@@ -391,8 +391,8 @@ The digital voice apps in one place: **P25 trunking** (the P25 app), **Reflector
 **TETRA** shows the TETRA networks around you. It opens on the last cell you listened to, also after the radio was off. The first time it searches: it measures a band of 10 MHz (420-430 MHz, or the one your channel is in), tries the strong signals and lists every cell: frequency, network code (country and network, such as 204-641), level, area, and *encryption* or *clear*. This takes one to two minutes.
 
 - <kbd>OK</kbd>: stay on the selected cell and see its calls (below). <kbd>Back</kbd>: the list again
-- type a frequency (380 to 470 MHz), such as <kbd>4</kbd><kbd>2</kbd><kbd>2</kbd><kbd>6</kbd><kbd>1</kbd><kbd>2</kbd><kbd>5</kbd>, then <kbd>OK</kbd>: listen there. Your channel and VFO stay as they are
-- <kbd>0</kbd>: listen on your channel's or VFO's frequency
+- type a frequency (380 to 470 MHz), such as <kbd>4</kbd><kbd>2</kbd><kbd>2</kbd><kbd>6</kbd><kbd>1</kbd><kbd>2</kbd><kbd>5</kbd>, then <kbd>OK</kbd>: listen there for a network (<kbd>#</kbd> instead: direct mode, below). Your channel and VFO stay as they are
+- <kbd>0</kbd> on the list: listen on your channel's or VFO's frequency
 - <kbd>*</kbd> on the list: search again. <kbd>#</kbd> on the list: the next band, 380-390 up to 460-470 MHz; the band is remembered
 
 **The calls of a cell.** The card shows the call on the air: the talkgroup (green: you hear it, orange: encrypted), the number of the radio that talks and for how long. Under it are the talkgroups heard since you opened the cell, the latest first.
@@ -402,6 +402,12 @@ The digital voice apps in one place: **P25 trunking** (the P25 app), **Reflector
 - <kbd>*</kbd>: the details: signal, quality, colour code, main carrier, offset, and how busy the decoder is. <kbd>OK</kbd> there is a sound test: a tone of 1.4 seconds, after which *Sound* should say about 8000 a second. <kbd>#</kbd> there turns the audio the other way up, a test for when known cells are never found
 
 Encrypted calls are shown and stay silent: nobody can hear them without the key. Their talkgroup numbers are often scrambled too. Private calls (one radio to another) are shown but not played.
+
+**Direct mode.** TETRA radios can also talk to each other without a network, like FM simplex. Type the frequency and press <kbd>#</kbd> instead of <kbd>OK</kbd>. The page is the same one, called *TETRA direct*: who talks, the talkgroups, the marks and the sound. Nothing is on the air between two calls, so *No call* and no quality is normal then. A call through a TETRA repeater or gateway shows its number.
+
+- <kbd>0</kbd> on the calls page: direct mode, and <kbd>0</kbd> again: back to the network. Each keeps its own last frequency, and TETRA opens in the one you used last
+- *A network* on the card: this frequency belongs to a network; <kbd>0</kbd> listens to it
+- the details (<kbd>*</kbd>) count the bursts and blocks received, for a weak signal
 
 **Sound.** Clear calls need the speech tables of the TETRA standard. They belong to ETSI and may not be passed on, so no WaveX download has them: the page then says *no sound* and only shows the calls. You can add them for your own radio: download [EN 300 395-2](https://www.etsi.org/deliver/etsi_en/300300_300399/30039502/01.03.03_60/en_30039502v010303p0.zip) from ETSI, build WaveX, and run `make tetra-voice ETSI=<the zip>`. Don't share that firmware.
 

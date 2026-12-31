@@ -1,17 +1,18 @@
 #!/bin/sh
 # TETRA receive from the tap to the screen's data: three made-up cells on a band (tests/tetra_gen.c), a carrier that is
-# no TETRA, what a cell says, its calls (clear, encrypted, marked talkgroups, no speech tables), nothing transmitted while it is open, and the receiver back afterwards
+# no TETRA, what a cell says, its calls (clear, encrypted, marked talkgroups, no speech tables), direct mode, nothing transmitted while it is open, and the receiver back afterwards
 set -u
 sim=${SIM:-build/sim}; gen=${GEN:-build/tetra_gen}
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/tetra.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 fails=0; count=0
+unset SIM_TETRA_TABLES
 "$gen" "$tmp/a" 901 9999 17 4242 904 3 1 0.5 && "$gen" "$tmp/b" 901 1234 5 77 995 3 0 0.5 && "$gen" "$tmp/c" 901 641 1 100 1141 0 0 2.0 && "$gen" "$tmp/s" 901 77 9 321 1045 1 1 0.5 s &&
 "$gen" "$tmp/v" 901 4321 3 4242 984 3 0 0.5 c 1001 2048001 && "$gen" "$tmp/e" 901 1234 5 77 995 3 1 0.5 e 5551234 && "$gen" tables "$tmp/tab" || exit 1
 export SIM_TETRA="422612500=$tmp/a,424887500=$tmp/b,428525000=$tmp/c,426131250=$tmp/s"
 ON='st:0,422612500,-71 st:1,424887500,-88 st:2,428525000,-97 st:3,425500000,-80 open:253'
 keep() { SIM_FLASH="$tmp/no-flash.bin" SIM_POKE="${2:-}" SIM_DUMP=x246,x249,x250,x251,x252,x253 "$sim" "t:100 $1" "$tmp/screen.rgb565" | tr '\n' ' '; }
-run() { SIM_FLASH="$tmp/no-flash.bin" SIM_POKE="${2:-}" "$sim" "t:100 $1" "$tmp/screen.rgb565" | tr -d '\n'; }
+run() { SIM_FLASH="$tmp/no-flash.bin" SIM_POKE="${2:-}" "$sim" "t:100 $1" "$tmp/screen.rgb565" | tr -d '\n' | sed 's/ q99/ q100/g'; }
 check() {
   count=$((count+1))
   if [ "$2" = "$3" ]; then printf 'ok   %s\n' "$1"
@@ -52,8 +53,22 @@ M='x230=234,x231=3,x233=127,x237=1,x241=127'
 check 'marks are kept: another talkgroup is silent' "$(calls "vfo:424612500 $VON" "$M" 2)" 'shows 1001 from 2048001 silent / 1002 * / 1001 only'
 check 'all again with #' "$(calls "vfo:424612500 $VON # t:1000 tcall" "$M" 3)" 'hears 1001 from 2048001 sound / 1002 * / 1001'
 check 'marked with OK: kept' "$(SIM_FLASH="$tmp/no-flash.bin" SIM_DUMP=x230,x231,x233,x237,x241 "$sim" "t:100 vfo:424612500 $VON ok #" "$tmp/screen.rgb565" | tail -5 | tr '\n' ' ' | sed 's/.*|//')" 'x230=233 x231=3 x233=127 x237=1 x241=127 '
-check 'closed and opened again: still marked' "$(calls "vfo:424612500 $VON ok # open:-1 t:100 open:253 t:100 0 t:4000 tcall" '' 3)" 'hears 1001 from 2048001 sound / 1001 * only'
+check 'closed and opened again: still marked' "$(calls "vfo:424612500 $VON ok # open:-1 t:100 open:253 t:4000 tcall" '' 3)" 'hears 1001 from 2048001 sound / 1001 * only'
 check 'left: no sound any more' "$(calls "vfo:424612500 $VON open:-1 t:500 tcall" '' 3)" 'off'
 check 'a band search plays nothing' "$(calls "vfo:424612500 $VON back * t:3000 tcall t:20000 tcall" '' 4 | grep -oE 'silent|sound')" 'silent'
+# direct mode: 433.45 clear, 433.475 through repeater 677, 433.5 encrypted, and a network on 424.6125
+"$gen" direct "$tmp/d1" 1001 2048001 && "$gen" direct "$tmp/d2" 1002 2048002 r && "$gen" direct "$tmp/d3" 1003 2048003 e || exit 1
+export SIM_TETRA="433450000=$tmp/d1,433475000=$tmp/d2,433500000=$tmp/d3,424612500=$tmp/v"
+DON='vfo:439500000 st:0,433450000,-71 st:1,433475000,-80 st:2,433500000,-88 st:3,424612500,-90 open:253 t:200'
+check 'direct mode: a call plays' "$(calls "$DON 4 3 3 4 5 # t:3000 tcall" '' 1)" 'direct: hears 1001 from 2048001 sound / 1001'
+check 'and its end: nobody talks' "$(calls "$DON 4 3 3 4 5 # t:4200 tcall t:300 tcall" '' 2)" 'direct: shows 1001 from 0 silent / 1001'
+check 'through a repeater' "$(calls "$DON 4 3 3 4 7 5 # t:3000 tcall" '' 1)" 'direct via 677: hears 1002 from 2048002 sound / 1002'
+check 'encrypted: silent' "$(calls "$DON 4 3 3 5 # t:3000 tcall" '' 1)" 'direct: shows 1003 from 2048003 enc silent / 1003 enc'
+check 'a network there: no call, 0 goes to it' "$(calls "$DON 4 2 4 6 1 2 5 # t:4000 tcall 0 t:4000 tcall" '' 1-2)" 'direct: no call 0 from 0 silent|hears 1001 from 2048001 sound / 1001'
+check '0: direct mode and back, each its own frequency' "$(calls "$DON 4 3 3 4 5 # t:500 4 2 4 6 1 2 5 ok t:3000 tetra 0 t:500 tetra 0 t:4000 tetra" '' 1-3)" 'scan 0 on 424612500 901-4321 q100|scan 0 on 433450000 direct|scan 0 on 424612500 901-4321 q100'
+check 'only the marked in direct mode too' "$(calls "$DON 4 3 3 4 5 # t:3000 tcall" "$M" 1)" 'direct: shows 1001 from 2048001 silent / 1002 * / 1001 only'
+# 433.45 = step 8552 (0x2168) + 1, 0x8000: last used
+check 'direct mode is kept' "$(SIM_FLASH="$tmp/no-flash.bin" SIM_DUMP=x247,x248,x249 "$sim" "t:100 $DON 4 3 3 4 5 #" "$tmp/screen.rgb565" | tr '\n' ' ')" 'x247=105 x248=161 x249=127 '
+check 'and TETRA opens in it' "$(calls "$DON t:3000 tcall" 'x246=5,x247=105,x248=161,x249=127' 1)" 'direct: hears 1001 from 2048001 sound / 1001'
 printf '%d of %d TETRA checks passed\n' $((count-fails)) "$count"
 [ "$fails" = 0 ]

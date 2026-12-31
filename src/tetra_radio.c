@@ -170,15 +170,24 @@ void tetra_set_band(int b)
 	if (mem) (void)tetra_scan_set_band(&mem->scan, tetra_bands[band].lo_hz, tetra_bands[band].hi_hz);
 }
 void tetra_find(void) { if (mem) { hush(); tetra_scan_cells(&mem->scan, &mem->rx, millis()); retune(); } }
-void tetra_listen(uint32_t hz)
+static void listen(uint32_t hz, int direct)
 {
 	if (!mem || !hz) return;
 	hush();
 	marks_set(&mem->rx);
 	tetra_scan_stop(&mem->scan);
 	mem->scan.stay = true;		// no search by itself when nothing is there
-	tetra_rx_start(&mem->rx, hz, millis());
+	if (!direct || !tetra_rx_start_direct(&mem->rx, hz, millis())) tetra_rx_start(&mem->rx, hz, millis());
 	retune();
+}
+void tetra_listen(uint32_t hz) { listen(hz, 0); }
+void tetra_direct(uint32_t hz) { listen(hz, 1); }
+void tetra_bursts(uint32_t *bursts, uint32_t *good, uint32_t *bad)
+{
+	int d = mem && mem->rx.direct;
+	*bursts = d ? mem->rx.d.burst.bursts : 0;
+	*good = d ? mem->rx.d.dmo.crc_good : 0;
+	*bad = d ? mem->rx.d.dmo.crc_bad : 0;
 }
 int tetra_found(int i, tetra_scan_cell_t *c)
 {

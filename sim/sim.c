@@ -421,11 +421,12 @@ int main(int argc, char **argv)
 				tetra_view_t v; tetra_scan_cell_t c; if (!tetra_view(&v)) { printf("off|"); continue; }
 				printf("scan %d", v.scan);
 				for (int i = 0; tetra_found(i, &c); i++) printf(" / %u %d-%d la%d cc%d %d%s", (unsigned)c.hz, c.mcc, c.mnc, c.la, c.cc, c.dbm, !c.sysinfo ? " ?" : c.air_enc ? " enc" : "");
-				if (v.scan == TETRA_SCAN_OFF) { if (v.cell) printf(" on %u %d-%d q%d", (unsigned)v.hz, v.mcc, v.mnc, v.quality); else printf(" on %u nothing", (unsigned)v.hz); }
+				if (v.scan == TETRA_SCAN_OFF) { if (v.cell) printf(" on %u %d-%d q%d", (unsigned)v.hz, v.mcc, v.mnc, v.quality); else printf(" on %u %s", (unsigned)v.hz, v.direct ? "direct" : "nothing"); }
 				printf("|"); continue;
 			}
 			if (!strcmp(t, "tcall")) {	// tests: TETRA's call, speech played or not, and the talkgroups heard
 				tetra_view_t v; tetra_heard_t g; extern uint32_t sim_voice; static uint32_t was; if (!tetra_view(&v)) { printf("off|"); continue; }
+				if (v.direct) printf(v.comm ? "direct via %u: " : "direct: ", v.relay);
 				printf("%s%s%u from %u%s%s", v.playing ? "hears " : v.ssi ? "shows " : "no call ", v.individual ? "private " : "", (unsigned)v.ssi, (unsigned)v.party, v.enc ? " enc" : "", sim_voice - was > 20 ? " sound" : " silent");
 				was = sim_voice;
 				for (int i = 0; tetra_group(i, &g); i++) printf(" / %u%s%s", (unsigned)g.ssi, g.enc ? " enc" : "", g.mark ? " *" : "");

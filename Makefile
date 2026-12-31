@@ -94,7 +94,7 @@ test: sim
 	# 1.8 test10 (wavex-uv32 #203): what the radio may send by itself on a DMR channel
 	sh tests/selftx_test.sh
 	# TETRA: the decoder against a made-up network's signal (DM32-NK's tests), then the search and the screen
-	for t in tetra_test tetra_rx_test tetra_scan_test tetra_voice_test; do gcc -O2 -Wall -Wextra -Isrc -Itests -o build/$$t tests/$$t.c $(TETRA) -lm && ./build/$$t || exit 1; done
+	for t in tetra_test tetra_rx_test tetra_scan_test tetra_voice_test tetra_dmo_test; do gcc -O2 -Wall -Wextra -Isrc -Itests -o build/$$t tests/$$t.c $(TETRA) -lm && ./build/$$t || exit 1; done
 	gcc -O2 -Wall -Wextra -o build/tetra_gen tests/tetra_gen.c -lm
 	python3 tools/tetra_tables.py --self-test
 	sh tests/tetra_ui_test.sh
