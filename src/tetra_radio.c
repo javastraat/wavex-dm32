@@ -95,7 +95,7 @@ void tetra_poll(void)
 int tetra_band(void) { return band; }
 void tetra_set_band(int b)
 {
-	band = (uint8_t)(b < 0 ? TETRA_BANDS - 1 : b >= (int)TETRA_BANDS ? 0 : b);
+	band = (uint8_t)(b < 0 || b >= (int)TETRA_BANDS ? 4 : b);
 	if (mem) (void)tetra_scan_set_band(&mem->scan, tetra_bands[band].lo_hz, tetra_bands[band].hi_hz);
 }
 void tetra_find(void) { if (mem) { tetra_scan_cells(&mem->scan, &mem->rx, millis()); retune(); } }

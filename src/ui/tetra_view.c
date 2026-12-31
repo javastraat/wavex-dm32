@@ -1,7 +1,8 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // TETRA (Digital list): the networks on the air. A band is measured, its strong carriers are tried, and every cell
 // found is listed: frequency, network (country and network code), level, and whether it has encryption. OK stays on
-// one and shows it in detail. Receive only, and no voice yet (tetra_radio.h)
+// one and shows it in detail; digits type a frequency. It opens on the last cell heard. Receive only, and no voice
+// yet (tetra_radio.h)
 #include "support_tools.h"
 #include "board.h"
 #include "chrome.h"
@@ -10,7 +11,9 @@
 #include "format.h"
 #include "mini.h"
 #include "radio.h"
+#include "overlay.h"
 #include "route.h"
+#include "settings.h"
 #include "tetra_radio.h"
 #include "ui.h"
 
@@ -20,8 +23,32 @@
 #define LINES	8			// the detail page's
 #define LINE_Y	126
 #define LINE_H	18
+#define TETRA_LO 380000000u		// what can be typed
+#define TETRA_HI 470000000u
 
-static uint8_t detail, failed;
+static uint8_t detail, failed, typing;
+static char typed[10];
+static uint32_t chosen;			// listened to since OK, a typed frequency or 0; 0: kept already
+// The bands in the order # goes through them (tetra_bands[] has halves of some too)
+static const uint8_t order[8] = { 7, 2, 3, 4, 10, 8, 9, 5 };
+
+// What is kept over power-off, in the 8 bytes of the third point of WaveX 1.6 (waypts.c brought those over in 1.7):
+// x[246] the band + 1, x[249] 0x7F, x[250..253] the last cell's frequency. The 0x7F makes it no valid latitude
+#define KEEP 246
+static int kept(void) { return saved.x[KEEP + 3] == 0x7F; }
+static uint32_t kept_hz(void)
+{
+	uint32_t hz = 0;
+	if (kept()) memcpy(&hz, &saved.x[KEEP + 4], 4);
+	return hz >= TETRA_LO && hz <= TETRA_HI ? hz : 0;
+}
+static void keep(uint32_t hz)			// hz 0: only the band
+{
+	uint8_t b[8] = { (uint8_t)(tetra_band() + 1), 0, 0, 0x7F };
+	if (!hz) hz = kept_hz();
+	memcpy(b + 4, &hz, 4);
+	if (memcmp(b, &saved.x[KEEP], 8)) { memcpy(&saved.x[KEEP], b, 8); settings_dirty(); }
+}
 static int8_t sel, top, shown_n;
 static uint32_t since;
 
@@ -74,7 +101,7 @@ static void list_head(void)			// what the search does now
 	if (v.scan == TETRA_SCAN_LEVELS) { p = put_s(t, "Measuring  "); p = put_u(p, (uint32_t)pc, 1, ' '); put_s(p, " %"); }
 	else if (v.scan == TETRA_SCAN_TRYING) { p = put_s(t, "Trying "); p = put_freq(p, v.hz, 4); p = put_s(p, "  "); p = put_u(p, (uint32_t)pc, 1, ' '); put_s(p, " %"); }
 	else if (v.scan == TETRA_SCAN_DONE) { if (shown_n) { p = put_u(t, (uint32_t)shown_n, 1, ' '); put_s(p, shown_n == 1 ? " cell found" : " cells found"); } else put_s(t, "No cell found"); }
-	else put_s(t, "Search stopped");
+	else put_s(t, shown_n ? "Search stopped" : "*: search this band");
 	centre(&f_small, 56, 18, t, C_TEXT, C_BG);
 	int w = v.scan == TETRA_SCAN_LEVELS || v.scan == TETRA_SCAN_TRYING ? CARD_W * pc / 100 : 0;
 	gfx_fill(CARD_X, 80, w, 4, C_BLUE);
@@ -112,6 +139,20 @@ static void detail_draw(void)
 	detail_line(7, "Decoder", t, C_DIM);
 }
 
+static int has_dot(void) { for (int i = 0; typed[i]; i++) if (typed[i] == '.') return 1; return 0; }
+static void typing_draw(int full)
+{
+	char t[16]; int dot = has_dot(), n = 0;
+	if (full) {
+		app_title("TETRA frequency");
+		gfx_round(CARD_X, 90, CARD_W, 90, 14, C_CARD, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 152, "380 to 470 MHz", C_DIM, C_CARD);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 286, "OK: listen    Back: delete", C_DIM, C_BG);
+	}
+	for (int i = 0; typed[i]; i++) { if (i == 3 && !dot) t[n++] = '.'; t[n++] = typed[i]; }	// (three digits of MHz)
+	t[n] = 0;
+	centre(&f_big, 108, 34, t, C_TEXT, C_CARD);
+}
 static void page_draw(void)
 {
 	char t[32], *p;
@@ -120,57 +161,94 @@ static void page_draw(void)
 		empty_card_at(110, 0, C_ORANGE, "Can't start", "The receiver is busy", "or not as expected");
 		return;
 	}
+	if (typing) { typing_draw(1); return; }
 	if (detail) {
 		app_title("TETRA cell");
 		gfx_round(CARD_X, 54, CARD_W, LINE_Y + LINES * LINE_H + 8 - 54, 14, C_CARD, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 286, "Back: list    #: flip audio", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 286, "*: search    Back: list    1-9: type MHz", C_DIM, C_BG);
 		detail_draw();
 		return;
 	}
 	p = put_s(t, "TETRA "); put_band(p);
 	app_title(t);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 286, "*: again   #: band   0: this channel", C_DIM, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 281, "*: again   #: band   0: this channel", C_DIM, C_BG);
+	gfx_text_c(&f_tiny, SAFE_W / 2, 294, "Or type a frequency", C_DIM, C_BG);
 	rows_draw();
 	list_head();
 }
 
 void tetra_draw(void) { page_draw(); }
 
-static void find(void) { sel = top = 0; tetra_find(); }
-void tetra_open(void)
+static void find(void) { detail = typing = 0; chosen = 0; sel = top = 0; tetra_find(); page_draw(); }
+static void listen(uint32_t hz) { tetra_listen(hz); chosen = hz; detail = 1; typing = 0; page_draw(); }
+void tetra_open(void)			// (the screen is drawn by the caller)
 {
-	detail = 0; since = 0; sel = top = 0;
-	uint32_t hz = radio_tetra_vfo();		// on a frequency in one of the bands: that band
-	const tetra_band_t *b = &tetra_bands[tetra_band()];
-	if (hz < b->lo_hz || hz > b->hi_hz)
-		for (int i = 0; i < (int)TETRA_BANDS; i++) if (hz >= tetra_bands[i].lo_hz && hz <= tetra_bands[i].hi_hz) { tetra_set_band(i); break; }
+	uint32_t hz = kept_hz();
+	detail = typing = 0; since = 0; sel = top = 0; chosen = 0;
+	if (kept()) tetra_set_band(saved.x[KEEP] - 1);
+	else {					// nothing kept yet: the band the channel is in, but not 70 cm (a DMR channel)
+		uint32_t at = radio_tetra_vfo();
+		for (unsigned i = 0; i < sizeof order; i++) {
+			const tetra_band_t *b = &tetra_bands[order[i]];
+			if (order[i] != 10 && at >= b->lo_hz && at < b->hi_hz) { tetra_set_band(order[i]); break; }
+		}
+	}
 	failed = !radio_tetra(1);
-	if (!failed) find();
+	if (failed) return;
+	if (hz) { tetra_listen(hz); detail = 1; }
+	else tetra_find();
 }
 void tetra_leave(void) { radio_tetra(0); }
-int tetra_back(void)				// 1: from a cell back to the list
+int tetra_back(void)				// 1: a digit less, or from a cell back to the list
 {
+	if (failed) return 0;
+	if (typing) {
+		size_t n = strlen(typed);
+		if (n > 1) { typed[n - 1] = 0; typing_draw(0); } else { typing = 0; page_draw(); }
+		return 1;
+	}
 	if (!detail) return 0;
 	detail = 0; page_draw();
 	return 1;
 }
 
+static void typing_key(int k)
+{
+	size_t n = strlen(typed);
+	if (k >= K_0 && k <= K_9 && n < sizeof typed - 1) { typed[n] = (char)('0' + k - K_0); typed[n + 1] = 0; }
+	else if (k == K_STAR && n < sizeof typed - 1 && !has_dot()) { typed[n] = '.'; typed[n + 1] = 0; }
+	else if (k == K_OK) {
+		uint32_t hz = ui_parse_mhz(typed);
+		if (hz < TETRA_LO || hz > TETRA_HI) { ui_toast("TETRA: 380 to 470 MHz"); return; }
+		listen(hz);
+		return;
+	}
+	typing_draw(0);
+}
 void tetra_key(int k)
 {
 	tetra_scan_cell_t c;
 	if (failed) return;
+	if (typing) { typing_key(k); return; }
+	if (k >= K_1 && k <= K_9) { typed[0] = (char)('0' + k - K_0); typed[1] = 0; typing = 1; page_draw(); return; }
+	if (k == K_STAR) { find(); return; }
+	if (k == K_0) { listen(radio_tetra_vfo()); return; }
 	if (detail) {
-		if (k == K_HASH) { tetra_flip(1); detail_draw(); }
+		if (k == K_HASH) { tetra_flip(1); detail_draw(); }	// a test, in the guide only
 		return;
 	}
 	if ((k == K_UP || k == K_DOWN) && shown_n) {
 		sel = (int8_t)((sel + (k == K_DOWN ? 1 : shown_n - 1)) % shown_n);
 		rows_draw();
 	}
-	else if (k == K_OK && tetra_found(sel, &c)) { tetra_listen(c.hz); detail = 1; page_draw(); }
-	else if (k == K_0) { tetra_listen(radio_tetra_vfo()); detail = 1; page_draw(); }
-	else if (k == K_STAR) { find(); page_draw(); }
-	else if (k == K_HASH) { tetra_set_band(tetra_band() + 1); find(); page_draw(); }
+	else if (k == K_OK && tetra_found(sel, &c)) listen(c.hz);
+	else if (k == K_HASH) {
+		unsigned i = 0;
+		while (i < sizeof order && order[i] != tetra_band()) i++;
+		tetra_set_band(order[(i + 1) % sizeof order]);
+		keep(0);
+		find();
+	}
 }
 
 void tetra_tick(uint32_t ms)
@@ -180,6 +258,8 @@ void tetra_tick(uint32_t ms)
 	if ((since += ms) < 250) return;
 	since = 0;
 	if (!tetra_view(&v)) { tetra_open(); page_draw(); return; }	// (the PC or an alert had the radio meanwhile)
+	if (chosen && v.cell && !v.scan) { keep(chosen); chosen = 0; }	// a network is there: TETRA opens on it next time
+	if (typing) return;
 	if (detail) { detail_draw(); return; }
 	if (tetra_found(shown_n, &c) || (shown_n && !tetra_found(shown_n - 1, &c))) rows_draw();
 	list_head();

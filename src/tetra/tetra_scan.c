@@ -25,6 +25,7 @@ const tetra_band_t tetra_bands[TETRA_BANDS] = {
 	{ 380000000u, 385000000u }, { 380000000u, 390000000u },
 	// 440-460, as lyra's search has them (#584): with 460-470 above, the whole 440-470 MHz range
 	{ 440000000u, 450000000u }, { 450000000u, 460000000u },
+	{ 430000000u, 440000000u },	// WaveX: 70 cm, the amateur networks
 };
 
 static void tuned(tetra_scan_t *s, uint32_t hz, uint32_t now)

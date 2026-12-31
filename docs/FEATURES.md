@@ -4,7 +4,7 @@
 
 
 ## Next (not released yet)
-- [b] TETRA receive, first step (DIGITAL > TETRA): searches a 10 MHz band (380-430, 440-470 MHz) in a minute or so and lists the networks: frequency, network code (as 204-641), level, area and whether the cell has encryption; OK stays on one and shows signal, quality, colour code and offset. Receive only (this radio can't send TETRA) and no voice yet. The decoder is DM32-NK's (EA1NK, the M17Forge contributors, lyra XE1POC).
+- [b] TETRA receive, first step (DIGITAL > TETRA): searches a 10 MHz band (380-400, 410-470 MHz) in a minute or so and lists the networks: frequency, network code (as 204-641), level, area and whether the cell has encryption; OK stays on one and shows signal, quality, colour code and offset. Digits type a frequency, and it opens on the last cell heard. Receive only (this radio can't send TETRA) and no voice yet. The decoder is DM32-NK's (EA1NK, the M17Forge contributors, lyra XE1POC).
 - [b] Big caller screen: Settings > Display & sound > Big caller (off at first). A DMR call fills the screen with the callsign large, the name, country, distance and ID, the S-meter with dBm, the talk group, TS/CC and how much voice came through. It stays 3 seconds after the call ends, and any key or PTT goes home.
 - [b] Talker alias: a caller who isn't in the ID list shows the callsign and name from their alias ("N0CALL Joe" → N0CALL, Joe) and not only the number.
 - [b] The country of a DMR ID for every ITU mobile country code and the extra blocks RadioID hands out beyond them (USA 110-115 and 320-329, Canada 102, Spain 215, Italy 223-224, UK 236-237, UAE 430-431, China 461, ...), not only about 60. 376 is the US Virgin Islands, as in the ID list.

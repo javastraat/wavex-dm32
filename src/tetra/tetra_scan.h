@@ -62,7 +62,7 @@ typedef struct {
 
 // The bands TETRA uses, for a choice: the downlinks, as portapack-tetra's
 typedef struct { uint32_t lo_hz, hi_hz; } tetra_band_t;
-#define TETRA_BANDS		10
+#define TETRA_BANDS		11
 extern const tetra_band_t tetra_bands[TETRA_BANDS];
 
 // The band searched: false (and no band) when it has more than TETRA_SCAN_CHANS channels
