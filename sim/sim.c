@@ -432,6 +432,13 @@ int main(int argc, char **argv)
 				for (int i = 0; tetra_group(i, &g); i++) printf(" / %u%s%s", (unsigned)g.ssi, g.enc ? " enc" : "", g.mark ? " *" : "");
 				printf("%s|", v.filter ? " only" : ""); continue;
 			}
+			if (!strcmp(t, "tlast")) { tetra_view_t v; tetra_view(&v); printf("last %u|", (unsigned)v.last_ssi); continue; }	// tests: TETRA's last call
+			if (!strcmp(t, "tmsg")) {	// tests: TETRA's messages
+				uint32_t n, d; tetra_signals(&n, &d);
+				printf("%d, %d new, data %s", tetra_msgs(), tetra_msgs_new(), d ? "yes" : "no");
+				for (int i = 0; i < tetra_msgs(); i++) { const tetra_msg_t *m = tetra_msg(i); printf(" / %u>%u ", (unsigned)m->from, (unsigned)m->to); if (m->kind == TETRA_SDS_STATUS) printf("status %u", m->status); else printf("%s", m->text); }
+				printf("|"); continue;
+			}
 			if (!strcmp(t, "rfhz")) { printf("%u %d %d|", (unsigned)rf.hz, rv.mode, rv.tx); continue; }	// tests: the receiver's frequency, the mode, transmitting
 			if (!strncmp(t, "set:", 4)) { void ui_demo_setting(int, int); const char *c = strchr(t, ','); ui_demo_setting(atoi(t + 4), c ? atoi(c + 1) : 0); continue; }	// tests: a Settings row (number, value)
 			if (!strncmp(t, "inbox:", 6)) {	// EA7JRS: tests: a message into the inbox, inbox:<type>,<from>,<text> (_ for a space)

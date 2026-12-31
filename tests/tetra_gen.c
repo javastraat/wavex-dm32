@@ -1,9 +1,10 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A made-up TETRA cell as the 32 kHz tap gives it, for the simulator (SIM_TETRA in sim/sim_hw.c). The bursts are built
 // as in tetra_test.c (Copyright (c) 2026 M17Forge contributors, EA1NK); no real network is in here.
-//   tetra_gen file mcc mnc colour area carrier(25 kHz steps) offset(0..3) encryption(0/1) hiss(kHz) [s|c|e [group talker]]
+//   tetra_gen file mcc mnc colour area carrier(25 kHz steps) offset(0..3) encryption(0/1) hiss(kHz) [s|c|e|m [group talker]]
 // s: a carrier with sync bursts only, its SYSINFO in their second half
 // c, e: a group call on timeslot 2 all the time, clear (made-up speech) or its signaling encrypted
+// m: the text "Tr\xE9in 1234" (or the text given) and status 32770, from talker to group, again and again
 //   tetra_gen direct file group talker [r|e|h]: a direct mode call (433 MHz or wherever the test puts it) with a pause, made-up
 //   speech; r: through repeater 677, e: encrypted, h: its addresses too
 //   tetra_gen tables file: made-up speech codebooks for SIM_TETRA_TABLES
@@ -55,6 +56,22 @@ static void announce(uint8_t *mr, uint32_t group, uint32_t talker, unsigned carr
 	if (p & 7u) { mr[2] = 1; mr[p++] = 1; while (p & 7u) p++; }
 	bits_put(mr, 7, p / 8, 6);
 	if (enc) bits_put(mr, 4, 2, 2);
+}
+// A message on the control timeslot (as in tetra_test.c): MAC-RESOURCE to the group, BL-UDATA, D-SDS-DATA or D-STATUS
+static void message_new(uint8_t *mr, uint32_t to, uint32_t from, const char *text, unsigned status)
+{
+	unsigned p, n = text ? (unsigned)strlen(text) : 0;
+	bits_put(mr, 13, 1, 3);
+	p = bits_put(mr, 16, to, 24); p = bits_put(mr, p, 0, 3);
+	p = bits_put(mr, p, 2, 4); p = bits_put(mr, p, 2, 3); p = bits_put(mr, p, text ? TETRA_D_SDS_DATA : TETRA_D_STATUS, 5);
+	p = bits_put(mr, p, 1, 2); p = bits_put(mr, p, from, 24);
+	if (text) {
+		p = bits_put(mr, p, 3, 2); p = bits_put(mr, p, 16 + 8 * n, 11); p = bits_put(mr, p, 2, 8); p = bits_put(mr, p, 1, 8);
+		for (unsigned i = 0; i < n; i++) p = bits_put(mr, p, (uint8_t)text[i], 8);
+	} else p = bits_put(mr, p, status, 16);
+	p = bits_put(mr, p, 0, 1);
+	if (p & 7u) { mr[2] = 1; mr[p++] = 1; while (p & 7u) p++; }
+	bits_put(mr, 7, p / 8, 6);
 }
 static void full_burst(const uint8_t *full, const uint8_t *speech, unsigned access)	// a whole timeslot: signaling or speech
 {
@@ -113,7 +130,7 @@ int main(int c, char **v)
 	}
 	if (c < 10) { fprintf(stderr, "tetra_gen file mcc mnc colour area carrier offset encryption hiss\n"); return 2; }
 	unsigned mcc = (unsigned)atoi(v[2]), mnc = (unsigned)atoi(v[3]), cc = (unsigned)atoi(v[4]);
-	uint8_t si[124] = { 0 }, mr[268] = { 0 };
+	uint8_t si[124] = { 0 }, mr[268] = { 0 }, st[268] = { 0 };
 	int kind = c > 10 ? v[10][0] : 0;
 	code = ((mcc << 20 | mnc << 6 | cc) << 2) | 3u;
 	bits_put(si, 0, 2, 2);			// broadcast, SYSINFO
@@ -123,11 +140,16 @@ int main(int c, char **v)
 	bits_put(si, 82, (uint32_t)atoi(v[5]), 14);
 	bits_put(si, 122 - 0, (uint32_t)atoi(v[8]), 1);	// the BS service details' air interface encryption bit
 	if (kind == 'c' || kind == 'e') announce(mr, c > 11 ? (uint32_t)atoi(v[11]) : 1001, c > 12 ? (uint32_t)atoi(v[12]) : 2048001, (unsigned)atoi(v[6]), kind == 'e');
+	if (kind == 'm') {
+		message_new(mr, (uint32_t)atoi(v[11]), (uint32_t)atoi(v[12]), c > 13 ? v[13] : "Tr\xE9in 1234", 0);
+		message_new(st, (uint32_t)atoi(v[11]), (uint32_t)atoi(v[12]), NULL, 32770);
+	}
 	seed = 5;
 	for (unsigned i = 0; i < BURSTS; i++) {
 		unsigned tn = i % 4 + 1, fn = i / 4 % 18 + 1, mn = i / 72 + 1;
-		if (mr[2] && tn == 1 && i % 8 == 4) { full_burst(mr, NULL, 0); continue; }
-		if (mr[2] && tn == 2 && fn != 18) {		// (frame 18 is control on every timeslot)
+		if (kind == 'm' && tn == 1 && i % 8 == 4) { full_burst(i < BURSTS / 2 ? mr : st, NULL, 0); continue; }
+		if (kind != 'm' && mr[13] && tn == 1 && i % 8 == 4) { full_burst(mr, NULL, 0); continue; }
+		if (kind != 'm' && mr[13] && tn == 2 && fn != 18) {		// (frame 18 is control on every timeslot)
 			uint8_t slot[TETRA_SLOT_BYTES];
 			speech_new(slot);
 			full_burst(NULL, slot, 1u << 12 | MARKER << 6 | MARKER);

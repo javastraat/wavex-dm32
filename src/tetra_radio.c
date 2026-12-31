@@ -91,9 +91,48 @@ static void speak(uint32_t now)
 	}
 	voice_idle_check();
 }
+// Messages: the same one again within MSG_SAME_MS is a repeat (a network sends each a few times)
+#define MSGS		10
+#define MSG_SAME_MS	15000u
+static tetra_msg_t msg[MSGS];
+static uint8_t msg_n;
+static char plain(uint8_t c)			// Latin-1 to what the fonts have
+{
+	static const char fold[] = "AAAAAAACEEEEIIIIDNOOOOOxOUUUUYTsaaaaaaaceeeeiiiidnooooo/ouuuuyty";
+	return c >= 0xC0 ? fold[c - 0xC0] : c >= ' ' && c <= '~' ? (char)c : c == 0xA0 ? ' ' : '?';
+}
+static void on_sds(void *ctx, const tetra_sds_t *s)
+{
+	mem_t *m = ctx;
+	tetra_msg_t x;
+	int i = 0, k;
+	if (m->scan.phase != TETRA_SCAN_OFF) return;
+	memset(&x, 0, sizeof x);
+	x.from = s->from; x.to = s->to; x.ms = millis(); x.kind = s->kind; x.unread = 1;
+	if (s->kind == TETRA_SDS_STATUS) x.status = s->status;
+	else for (int j = 0; j < TETRA_SDS_TEXT && s->text[j]; j++) x.text[j] = plain((uint8_t)s->text[j]);
+	for (i = 0; i < msg_n; i++)
+		if (msg[i].from == x.from && msg[i].to == x.to && msg[i].kind == x.kind && msg[i].status == x.status &&
+		    x.ms - msg[i].ms < MSG_SAME_MS && !strcmp(msg[i].text, x.text)) return;
+	if (msg_n < MSGS) msg_n++;
+	for (k = msg_n - 1; k > 0; k--) msg[k] = msg[k - 1];
+	msg[0] = x;
+}
+int tetra_msgs(void) { return msg_n; }
+int tetra_msgs_new(void) { int n = 0; for (int i = 0; i < msg_n; i++) n += msg[i].unread; return n; }
+const tetra_msg_t *tetra_msg(int i) { return i >= 0 && i < msg_n ? &msg[i] : 0; }
+void tetra_msgs_read(void) { for (int i = 0; i < msg_n; i++) msg[i].unread = 0; }
+void tetra_msgs_clear(void) { msg_n = 0; }
+void tetra_signals(uint32_t *signals, uint32_t *data)
+{
+	*signals = mem ? mem->rx.signals : 0;
+	*data = mem ? mem->rx.data : 0;
+}
+
 static void marks_set(tetra_rx_t *rx)		// a new cell: its own talkgroups, and the marks
 {
 	memset(rx->heard, 0, sizeof rx->heard);
+	rx->last_ssi = 0;			// (nor the last call of another cell)
 	for (int i = 0; i < marks_n; i++) (void)tetra_rx_mark(rx, marks[i], true);
 	tetra_rx_filter(rx, only);
 }
@@ -118,6 +157,7 @@ int tetra_start(void)
 	want_hz = tuned_hz = tetra_bands[band].lo_hz;
 	if (!tetra_rx_open(&m->rx, RATE, COUNTS_KHZ, wide_eq, 16, on_tune, 0)) { codec_start(); return 0; }
 	(void)tetra_rx_voice(&m->rx, tetra_tables_room(), on_pcm, m);	// (without ETSI's tables: calls are only shown)
+	tetra_rx_sds(&m->rx, on_sds, m);
 	marks_set(&m->rx);
 	pcm_w = pcm_r = 0; pcm_ms = 0; heard = 0; primed = 0; tone_ms = 0; tone_rate = 0;
 	(void)tetra_scan_set_band(&m->scan, tetra_bands[band].lo_hz, tetra_bands[band].hi_hz);

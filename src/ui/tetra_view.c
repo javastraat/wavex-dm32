@@ -2,7 +2,7 @@
 // TETRA (Digital list): the networks on the air. A band is measured, its strong carriers are tried, and every cell
 // found is listed: frequency, network (country and network code), level, and whether it has encryption. OK stays on
 // one and shows its calls: the talkgroup, who talks, and the talkgroups heard, which can be marked to hear only those.
-// * there: the cell in detail. Digits type a frequency; # after them, or 0 on the calls, is direct mode: radios that
+// * there: the cell in detail, and * again: the text and status messages heard. Digits type a frequency; # after them, or 0 on the calls, is direct mode: radios that
 // talk to each other without a network, on the same page. It opens on the last cell heard. Receive only; encrypted calls
 // stay silent, and clear ones play when the speech tables are in the image (tetra_radio.h)
 #include "support_tools.h"
@@ -28,10 +28,13 @@
 #define GROUPS	5			// the calls page's talkgroups
 #define GROUP_Y	170
 #define GROUP_H	22
+#define MSG_ROWS 3			// the messages page's
+#define MSG_Y	56
+#define MSG_H	74
 #define TETRA_LO 380000000u		// what can be typed
 #define TETRA_HI 470000000u
 
-enum { LIST, CALLS, DETAIL };
+enum { LIST, CALLS, DETAIL, MSGS };
 static uint8_t detail, failed, typing;	// detail: the page
 static char typed[10];
 static uint32_t chosen;			// listened to since OK, a typed frequency or 0; 0: kept already
@@ -80,6 +83,7 @@ static void kept_groups(void)			// once after power-on
 static uint32_t group;				// the talkgroup selected on the calls page
 static int8_t gtop, gsel, groups_n;
 static uint8_t slow;
+static int8_t mtop, news;			// the messages page's first row; the new ones the footer says (-1: draw it)
 // Direct mode in x[247..248] of the block above: its last frequency in steps of 6.25 kHz from 380 MHz, plus one (0 none),
 // and 0x8000 when TETRA was last in direct mode
 #define KEEPD 247
@@ -232,6 +236,49 @@ static void group_draw(int i)
 		{ &f_small, CARD_X + 8, (int16_t)(y + 2), on && SEL_ON ? C_SELTX : C_GREEN, "*" } };
 	gfx_text_panel(CARD_X, y, CARD_W, GROUP_H, bg, it, g.mark ? 3 : 2);
 }
+static void calls_foot(void)			// the keys, or that a message came
+{
+	char t[48], *p;
+	int n = tetra_msgs_new();
+	if (n == news) return;
+	news = (int8_t)n;
+	p = put_u(t, (uint32_t)n, 1, ' '); put_s(p, n == 1 ? " new message:  * twice" : " new messages:  * twice");
+	const char *s = n ? t : "OK: mark   #: all or marked   *: details";
+	gfx_text_box(&f_tiny, 0, 283, SAFE_W, 15, (SAFE_W - gfx_text_w(&f_tiny, s)) / 2, 0, s, n ? C_GREEN : C_DIM, C_BG);
+}
+static char *put_ssi(char *p, uint32_t ssi, const char *none) { return ssi == 0xFFFFFFu ? put_s(p, "all") : ssi ? put_u(p, ssi, 1, ' ') : put_s(p, none); }
+static void msgs_draw(void)
+{
+	int n = tetra_msgs();
+	if (mtop > n - MSG_ROWS) mtop = (int8_t)(n > MSG_ROWS ? n - MSG_ROWS : 0);
+	if (!n) {
+		gfx_fill(0, MSG_Y, SAFE_W, MSG_ROWS * MSG_H, C_BG);
+		gfx_text_c(&f_small, SAFE_W / 2, 130, "No messages yet", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 154, "Texts and statuses sent in clear", C_DIM, C_BG);
+		return;
+	}
+	for (int i = 0; i < MSG_ROWS; i++) {
+		const tetra_msg_t *m = tetra_msg(mtop + i);
+		int y = MSG_Y + i * MSG_H, k = 2;
+		char h[32], ago[12], st[32], ln[3][52], *p;
+		if (!m) { gfx_fill(0, y, SAFE_W, MSG_H, C_BG); continue; }
+		p = put_ssi(h, m->from, "?"); p = put_s(p, " to "); put_ssi(p, m->to, "outside");
+		put_ago(ago, millis() - m->ms);
+		gfx_item_t it[5] = { { &f_tiny, CARD_X + 10, (int16_t)(y + 4), C_GREEN, h },
+			{ &f_tiny, (int16_t)(CARD_X + CARD_W - 10 - gfx_text_w(&f_tiny, ago)), (int16_t)(y + 4), C_DIM, ago } };
+		if (m->kind == TETRA_SDS_STATUS) {	// 0 is the only one the standard gives a meaning
+			if (!m->status) put_s(st, "EMERGENCY (status 0)"); else put_u(put_s(st, "Status "), m->status, 1, ' ');
+			it[k++] = (gfx_item_t){ &f_small, CARD_X + 10, (int16_t)(y + 26), m->status ? C_TEXT : C_ORANGE, st };
+		} else if (gfx_text_w(&f_small, m->text) <= CARD_W - 20) it[k++] = (gfx_item_t){ &f_small, CARD_X + 10, (int16_t)(y + 26), C_TEXT, m->text };
+		else {
+			int lines = text_wrap(m->text, ln);
+			for (int l = 0; l < lines; l++) it[k++] = (gfx_item_t){ &f_tiny, CARD_X + 10, (int16_t)(y + 21 + 15 * l), C_TEXT, ln[l] };
+		}
+		gfx_text_round(CARD_X, y, CARD_W, MSG_H - 4, 10, C_CARD, C_BG, it, k);
+	}
+	scroll_bar(MSG_Y, MSG_ROWS * MSG_H - 4, mtop, MSG_ROWS, n);
+	if (!mtop) tetra_msgs_read();		// (one that comes while you read older ones stays new)
+}
 static void groups_draw(void)
 {
 	char t[32];
@@ -246,6 +293,7 @@ static void groups_draw(void)
 	two(&f_tiny, 153, 15, n ? t : "No talkgroups yet", C_DIM, tetra_only(-1) ? "only marked *" : "hearing all", tetra_only(-1) ? C_GREEN : C_DIM, C_BG);
 	for (int i = 0; i < GROUPS; i++) group_draw(gtop + i);
 	scroll_bar(GROUP_Y, GROUPS * GROUP_H, gtop, GROUPS, n);
+	calls_foot();
 	if (!n) gfx_text_c(&f_tiny, SAFE_W / 2, GROUP_Y + 40, is_direct() ? "0: back to the network" : "0: direct mode (no network)", C_DIM, C_BG);
 }
 
@@ -305,10 +353,13 @@ static void detail_draw(void)
 	if (v.direct) { direct_draw(&v); return; }
 	line_level(&v);
 	detail_line(2, "Encryption", !v.sysinfo ? "not known" : v.air_enc ? "yes" : "no", !v.sysinfo ? C_DIM : v.air_enc ? C_ORANGE : C_GREEN);
-	if (v.sysinfo) put_u(t, v.la, 1, ' '); else put_s(t, "-");
-	detail_line(3, "Area (LA)", t, C_TEXT);
-	if (v.cell) put_u(t, v.cc, 1, ' '); else put_s(t, "-");
-	detail_line(4, "Colour code", t, C_TEXT);
+	if (v.sysinfo) p = put_u(t, v.la, 1, ' '); else p = put_s(t, "-");
+	p = put_s(p, ", "); if (v.cell) put_u(p, v.cc, 1, ' '); else put_s(p, "-");
+	detail_line(3, "Area, colour", t, C_TEXT);
+	uint32_t signals, data;
+	tetra_signals(&signals, &data);
+	p = put_u(t, signals, 1, ' '); p = put_s(p, ", "); p = put_u(p, data, 1, ' '); put_s(p, " data");
+	detail_line(4, "Signaling", t, C_TEXT);
 	if (v.sysinfo) put_freq(t, v.main_hz, 4); else put_s(t, "-");
 	detail_line(5, "Main carrier", t, C_TEXT);
 	line_offset(v.off_hz);
@@ -341,14 +392,20 @@ static void page_draw(void)
 	if (detail == CALLS) {
 		app_title(is_direct() ? "TETRA direct" : "TETRA calls");
 		gfx_round(CARD_X, 54, CARD_W, 98, 14, C_CARD, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 283, "OK: mark   #: all or marked   *: details", C_DIM, C_BG);
+		news = -1;
 		call_draw(); groups_draw();
+		return;
+	}
+	if (detail == MSGS) {
+		app_title("TETRA messages");
+		gfx_text_c(&f_tiny, SAFE_W / 2, 284, tetra_msgs() ? "Up/Down   #: clear   Back or *: calls" : "Back or *: calls", C_DIM, C_BG);
+		msgs_draw();
 		return;
 	}
 	if (detail) {
 		app_title(is_direct() ? "TETRA direct" : "TETRA cell");
 		gfx_round(CARD_X, 54, CARD_W, LINE_Y + LINES * LINE_H + 4 - 54, 14, C_CARD, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 286, "OK: sound test     Back or *: calls", C_DIM, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 286, "OK: tone   *: messages   Back: calls", C_DIM, C_BG);
 		detail_draw();
 		return;
 	}
@@ -395,7 +452,7 @@ int tetra_back(void)				// 1: a digit less, from the details to the calls, or fr
 		return 1;
 	}
 	if (!detail) return 0;
-	detail--; page_draw();
+	detail = detail == CALLS ? LIST : CALLS; page_draw();
 	return 1;
 }
 
@@ -444,7 +501,19 @@ void tetra_key(int k)
 		return;
 	}
 	if (k == K_0) { listen(radio_tetra_vfo()); return; }
-	if (k == K_STAR) { if (detail) { detail = detail == CALLS ? DETAIL : CALLS; page_draw(); } else find(); return; }
+	if (k == K_STAR) {
+		if (!detail) { find(); return; }
+		detail = detail == CALLS ? DETAIL : detail == DETAIL ? MSGS : CALLS;
+		mtop = 0;
+		page_draw();
+		return;
+	}
+	if (detail == MSGS) {
+		if (k == K_DOWN && mtop < tetra_msgs() - MSG_ROWS) { mtop++; msgs_draw(); }
+		else if (k == K_UP && mtop) { mtop--; msgs_draw(); }
+		else if (k == K_HASH && tetra_msgs()) { tetra_msgs_clear(); page_draw(); }
+		return;
+	}
 	if (detail == DETAIL) {
 		if (k == K_HASH) { tetra_flip(1); detail_draw(); }	// a test, in the guide only
 		else if (k == K_OK && !tetra_tone()) ui_toast("The speaker is in use");
@@ -475,6 +544,7 @@ void tetra_tick(uint32_t ms)
 	if (chosen && v.cell && !v.scan) { keep(chosen); chosen = 0; }	// a network is there: TETRA opens on it next time
 	if (typing) return;
 	if (detail == CALLS) { call_draw(); if (++slow >= 3) { slow = 0; groups_draw(); } return; }	// (the list at a calmer pace: the decoder needs the time)
+	if (detail == MSGS) { if (++slow >= 8) { slow = 0; if (tetra_msgs_new() && !mtop) page_draw(); else msgs_draw(); } return; }
 	if (detail) { detail_draw(); return; }
 	if (tetra_found(shown_n, &c) || (shown_n && !tetra_found(shown_n - 1, &c))) rows_draw();
 	list_head();

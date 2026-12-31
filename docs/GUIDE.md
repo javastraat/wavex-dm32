@@ -399,9 +399,13 @@ The digital voice apps in one place: **P25 trunking** (the P25 app), **Reflector
 
 - <kbd>Up</kbd>/<kbd>Down</kbd>: select a talkgroup. <kbd>OK</kbd>: mark it (a green *), or take the mark away
 - <kbd>#</kbd>: hear only the marked talkgroups, or all again. The first four marks are remembered after the radio was off
-- <kbd>*</kbd>: the details: signal, quality, colour code, main carrier, offset, and how busy the decoder is. <kbd>OK</kbd> there is a sound test: a tone of 1.4 seconds, after which *Sound* should say about 8000 a second. <kbd>#</kbd> there turns the audio the other way up, a test for when known cells are never found
+- <kbd>*</kbd>: the details: signal, quality, area and colour code, main carrier, offset, and how busy the decoder is. *Signaling* counts what the cell sends to its radios, and how much of it was short data: when it counts up but there are no calls, reception is fine and the network is just quiet. <kbd>OK</kbd> there is a sound test: a tone of 1.4 seconds, after which *Sound* should say about 8000 a second. <kbd>#</kbd> there turns the audio the other way up, a test for when known cells are never found
 
 Encrypted calls are shown and stay silent: nobody can hear them without the key. Their talkgroup numbers are often scrambled too. Private calls (one radio to another) are shown but not played.
+
+**Messages.** <kbd>*</kbd> twice on the calls page: the text and status messages sent in clear, on a network or in direct mode, with the sender and who it was for. The calls page says so when there are new ones. A status is a number whose meaning each network decides; only 0 is fixed, an emergency. Much short data is for machines (positions, for example) and isn't shown. When you hear only the marked talkgroups, you see only their messages.
+
+- <kbd>Up</kbd>/<kbd>Down</kbd>: older ones, the last ten. <kbd>#</kbd>: clear them. They are never saved: gone when the radio is off
 
 **Direct mode.** TETRA radios can also talk to each other without a network, like FM simplex. Type the frequency and press <kbd>#</kbd> instead of <kbd>OK</kbd>. The page is the same one, called *TETRA direct*: who talks, the talkgroups, the marks and the sound. Nothing is on the air between two calls, so *No call* and no quality is normal then. A call through a TETRA repeater or gateway shows its number.
 

@@ -1,6 +1,6 @@
 #!/bin/sh
 # TETRA receive from the tap to the screen's data: three made-up cells on a band (tests/tetra_gen.c), a carrier that is
-# no TETRA, what a cell says, its calls (clear, encrypted, marked talkgroups, no speech tables), direct mode, nothing transmitted while it is open, and the receiver back afterwards
+# no TETRA, what a cell says, its calls (clear, encrypted, marked talkgroups, no speech tables), direct mode, messages, nothing transmitted while it is open, and the receiver back afterwards
 set -u
 sim=${SIM:-build/sim}; gen=${GEN:-build/tetra_gen}
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/tetra.XXXXXX") || exit 1
@@ -66,9 +66,21 @@ check 'through a repeater' "$(calls "$DON 4 3 3 4 7 5 # t:3000 tcall" '' 1)" 'di
 check 'encrypted: silent' "$(calls "$DON 4 3 3 5 # t:3000 tcall" '' 1)" 'direct: shows 1003 from 2048003 enc silent / 1003 enc'
 check 'a network there: no call, 0 goes to it' "$(calls "$DON 4 2 4 6 1 2 5 # t:4000 tcall 0 t:4000 tcall" '' 1-2)" 'direct: no call 0 from 0 silent|hears 1001 from 2048001 sound / 1001'
 check '0: direct mode and back, each its own frequency' "$(calls "$DON 4 3 3 4 5 # t:500 4 2 4 6 1 2 5 ok t:3000 tetra 0 t:500 tetra 0 t:4000 tetra" '' 1-3)" 'scan 0 on 424612500 901-4321 q100|scan 0 on 433450000 direct|scan 0 on 424612500 901-4321 q100'
+check 'the last call is gone on another cell' "$(calls "$DON 4 3 3 4 5 # t:4500 tlast 4 2 4 6 1 2 5 ok t:300 tlast" '' 1-2)" 'last 1001|last 0'
 check 'only the marked in direct mode too' "$(calls "$DON 4 3 3 4 5 # t:3000 tcall" "$M" 1)" 'direct: shows 1001 from 2048001 silent / 1002 * / 1001 only'
 # 433.45 = step 8552 (0x2168) + 1, 0x8000: last used
 check 'direct mode is kept' "$(SIM_FLASH="$tmp/no-flash.bin" SIM_DUMP=x247,x248,x249 "$sim" "t:100 $DON 4 3 3 4 5 #" "$tmp/screen.rgb565" | tr '\n' ' ')" 'x247=105 x248=161 x249=127 '
 check 'and TETRA opens in it' "$(calls "$DON t:3000 tcall" 'x246=5,x247=105,x248=161,x249=127' 1)" 'direct: hears 1001 from 2048001 sound / 1001'
+# messages: a text (its accent folded) and a status, each sent again and again
+"$gen" "$tmp/m" 901 4321 3 4242 984 3 0 0.5 m 1001 2048001 || exit 1
+export SIM_TETRA="424612500=$tmp/m,424887500=$tmp/e"
+MON='vfo:424612500 st:0,424612500,-71 st:1,424887500,-88 open:253 t:100'
+TX='2048001>1001 status 32770 / 2048001>1001 Trein 1234'
+check 'a text and a status, each once' "$(calls "$MON 0 t:5000 tmsg" '' 1)" "2, 2 new, data yes / $TX"
+check 'shown: no longer new' "$(calls "$MON 0 t:5000 * tmsg * tmsg" '' 1-2 | tr -d ' ' | sed 's/data[^|]*//g')" '2,2new,|2,0new,'
+check 'cleared with #' "$(calls "$MON 0 t:5000 * * # tmsg" '' 1)" '0, 0 new, data yes'
+check 'Back from the messages: the calls, then the list' "$(calls "$MON 0 t:5000 * * back back * t:200 tetra" '' 1 | cut -c1-6)" 'scan 1'
+check 'only the marked: messages to others are not shown' "$(calls "$MON 0 t:5000 tmsg" "$M" 1)" '0, 0 new, data yes'
+check 'still there after TETRA was closed' "$(calls "$MON 0 t:5000 open:-1 t:100 tmsg" '' 1)" "2, 2 new, data no / $TX"
 printf '%d of %d TETRA checks passed\n' $((count-fails)) "$count"
 [ "$fails" = 0 ]

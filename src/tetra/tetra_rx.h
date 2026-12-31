@@ -103,6 +103,7 @@ typedef struct {
 	int16_t pcm[TETRA_PCM_SAMPLES];
 	tetra_sds_fn on_sds;
 	void *sds_ctx;
+	uint32_t signals, data;		// WaveX: a network's signaling to somebody since tetra_rx_start, and the short data in it
 } tetra_rx_t;
 
 // The tap (tetra_fm_open) and the board's tuning; then tetra_rx_start on a frequency

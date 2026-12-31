@@ -36,3 +36,18 @@ int tetra_only(int on);			// 1 hear only the marked ones, 0 all, -1 just ask; re
 // second the speaker took: 8000 when its clock isn't changed by the tap's
 int tetra_tone(void);
 int tetra_tone_rate(void);		// 0: not measured
+// Text and status messages heard in clear, the newest first; in memory only (other people's: never saved). They stay
+// when TETRA is closed, until power-off
+typedef struct {
+	uint32_t from, to, ms;		// from 0: not sent; to 0: through a gateway, outside
+	uint16_t status;
+	uint8_t kind;			// TETRA_SDS_STATUS, TETRA_SDS_MESSAGE
+	uint8_t unread;
+	char text[TETRA_SDS_TEXT + 1];	// plain ASCII
+} tetra_msg_t;
+int tetra_msgs(void);			// how many
+int tetra_msgs_new(void);		// not shown yet
+const tetra_msg_t *tetra_msg(int i);	// 0 past the end
+void tetra_msgs_read(void);		// all shown
+void tetra_msgs_clear(void);
+void tetra_signals(uint32_t *signals, uint32_t *data);	// the cell's signaling to somebody, and the short data in it

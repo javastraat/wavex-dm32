@@ -33,6 +33,8 @@ static void on_res(void *ctx, const tetra_res_t *r)
 {
 	tetra_rx_t *m = ctx;
 
+	m->signals += r->ssi != 0;
+	m->data += r->sds != NULL;
 	if (r->sds) {
 		tetra_sds_t sds;
 
@@ -175,6 +177,7 @@ void tetra_rx_sds(tetra_rx_t *m, tetra_sds_fn on_sds, void *ctx)
 
 static void start(tetra_rx_t *m, uint32_t now_ms)
 {
+	m->signals = m->data = 0;
 	m->now = m->win_ms = now_ms;
 	m->good = m->bad = 0;
 	m->quality = 0xFF;
