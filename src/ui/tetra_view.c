@@ -1,8 +1,9 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // TETRA (Digital list): the networks on the air. A band is measured, its strong carriers are tried, and every cell
 // found is listed: frequency, network (country and network code), level, and whether it has encryption. OK stays on
-// one and shows it in detail; digits type a frequency. It opens on the last cell heard. Receive only, and no voice
-// yet (tetra_radio.h)
+// one and shows its calls: the talkgroup, who talks, and the talkgroups heard, which can be marked to hear only those.
+// * there: the cell in detail. Digits type a frequency. It opens on the last cell heard. Receive only; encrypted calls
+// stay silent, and clear ones play when the speech tables are in the image (tetra_radio.h)
 #include "support_tools.h"
 #include "board.h"
 #include "chrome.h"
@@ -20,13 +21,17 @@
 #define ROWS	5
 #define ROW_Y	92
 #define ROW_H	38
-#define LINES	8			// the detail page's
-#define LINE_Y	126
-#define LINE_H	18
+#define LINES	9			// the detail page's
+#define LINE_Y	122
+#define LINE_H	17
+#define GROUPS	5			// the calls page's talkgroups
+#define GROUP_Y	170
+#define GROUP_H	22
 #define TETRA_LO 380000000u		// what can be typed
 #define TETRA_HI 470000000u
 
-static uint8_t detail, failed, typing;
+enum { LIST, CALLS, DETAIL };
+static uint8_t detail, failed, typing;	// detail: the page
 static char typed[10];
 static uint32_t chosen;			// listened to since OK, a typed frequency or 0; 0: kept already
 // The bands in the order # goes through them (tetra_bands[] has halves of some too)
@@ -49,6 +54,31 @@ static void keep(uint32_t hz)			// hz 0: only the band
 	memcpy(b + 4, &hz, 4);
 	if (memcmp(b, &saved.x[KEEP], 8)) { memcpy(&saved.x[KEEP], b, 8); settings_dirty(); }
 }
+// The first four marked talkgroups and "only the marked ones" are kept too, in the 16 bytes of the first two points:
+// x[230 + 0, 4, 8, 12] 3 bytes each, x[237] the choice, x[233] and x[241] 0x7F
+#define KEEPG 230
+static void keep_groups(void)
+{
+	uint8_t b[16] = { 0 };
+	uint32_t ssi[4] = { 0 };
+	(void)tetra_marks(ssi, 4);
+	for (int i = 0; i < 4; i++) for (int k = 0; k < 3; k++) b[4 * i + k] = (uint8_t)(ssi[i] >> (8 * k));
+	b[3] = b[11] = 0x7F; b[7] = (uint8_t)tetra_only(-1);
+	if (memcmp(b, &saved.x[KEEPG], 16)) { memcpy(&saved.x[KEEPG], b, 16); settings_dirty(); }
+}
+static void kept_groups(void)			// once after power-on
+{
+	static uint8_t done;
+	const uint8_t *b = &saved.x[KEEPG];
+	if (done) return;
+	done = 1;
+	if (b[3] != 0x7F || b[11] != 0x7F) return;
+	for (int i = 0; i < 4; i++) (void)tetra_mark((uint32_t)b[4 * i] | (uint32_t)b[4 * i + 1] << 8 | (uint32_t)b[4 * i + 2] << 16, 1);
+	(void)tetra_only(b[7] == 1);
+}
+static uint32_t group;				// the talkgroup selected on the calls page
+static int8_t gtop, gsel, groups_n;
+static uint8_t slow;
 static int8_t sel, top, shown_n;
 static uint32_t since;
 
@@ -108,6 +138,91 @@ static void list_head(void)			// what the search does now
 	gfx_fill(CARD_X + w, 80, CARD_W - w, 4, C_CARD);
 }
 
+static char *put_ago(char *p, uint32_t ms)	// "now", "12 s", "3 min", "2 h"
+{
+	uint32_t t = ms / 1000u;
+	if (t < 3) return put_s(p, "now");
+	if (t < 100) return put_s(put_u(p, t, 1, ' '), " s");
+	if (t < 6000) return put_s(put_u(p, t / 60u, 1, ' '), " min");
+	return put_s(put_u(p, t / 3600u, 1, ' '), " h");
+}
+static void two(const font_t *f, int y, int h, const char *l, color_t lc, const char *r, color_t rc, color_t bg)	// left and right, painted once
+{
+	gfx_item_t it[2] = { { f, CARD_X + 8, (int16_t)y, lc, l }, { f, (int16_t)(CARD_X + CARD_W - 8 - gfx_text_w(f, r)), (int16_t)y, rc, r } };
+	gfx_text_panel(CARD_X + 6, y, CARD_W - 12, h, bg, it, 2);
+}
+static void call_draw(void)			// the cell in two lines, then the call
+{
+	char t[48], r[24], *p;
+	tetra_view_t v; tetra_view(&v);
+	uint32_t now = millis();
+	color_t c = C_DIM;
+	if (v.cell) put_net(t, v.mcc, v.mnc); else put_s(t, v.state == TETRA_LOST ? "No TETRA here" : "Listening...");
+	put_freq(r, v.hz, 4);
+	two(&f_small, 58, 20, t, v.cell ? C_GREEN : C_DIM, r, C_TEXT, C_CARD);
+	p = put_dbm(t, v.rssi_dbm);
+	if (v.quality != 0xFF) { p = put_s(p, "  "); p = put_u(p, v.quality, 1, ' '); put_s(p, " %"); }
+	two(&f_tiny, 79, 16, t, C_DIM, v.voice ? "" : "no sound", C_ORANGE, C_CARD);
+	t[0] = 0;
+	if (v.individual) put_s(t, "Private call");
+	else if (v.ssi) { p = put_s(t, "TG "); put_u(p, v.ssi, 1, ' '); }
+	else put_s(t, v.cell ? "No call" : "-");
+	if (v.playing) c = C_GREEN;
+	else if (v.enc && (v.ssi || v.individual)) c = C_ORANGE;
+	else if (v.ssi || v.individual) c = C_TEXT;
+	const font_t *f = gfx_text_w(&f_big, t) <= CARD_W - 16 ? &f_big : &f_med;
+	centre(f, 98, 34, t, c, C_CARD);
+	p = t; t[0] = 0;
+	if (v.playing) {
+		if (v.party) { p = put_u(p, v.party, 1, ' '); p = put_s(p, " talks  "); }
+		uint32_t s = (now - v.call_ms) / 1000u;
+		p = put_u(p, s / 60u, 1, ' '); *p++ = ':'; put_u(p, s % 60u, 2, '0');
+	}
+	else if (v.enc && (v.ssi || v.individual)) put_s(p, "Encrypted: silent");
+	else if (v.individual) put_s(p, "Not played");
+	else if (v.data && v.ssi) put_s(p, "Data: no voice");
+	else if (v.held && v.ssi) put_s(p, "Nobody talks now");
+	else if (v.ssi) put_s(p, "Not marked: silent");
+	else if (v.last_ssi) { p = put_s(p, "Last: TG "); p = put_u(p, v.last_ssi, 1, ' '); p = put_s(p, ", "); p = put_ago(p, now - v.last_ms); }
+	centre(gfx_text_w(&f_small, t) <= CARD_W - 16 ? &f_small : &f_tiny, 132, 18, t, v.playing ? C_TEXT : C_DIM, C_CARD);
+}
+static void group_draw(int i)
+{
+	char t[24], r[32], *p = r;
+	tetra_heard_t g;
+	int y = GROUP_Y + (i - gtop) * GROUP_H;
+	if (!tetra_group(i, &g)) { gfx_fill(0, y, SAFE_W, GROUP_H, C_BG); return; }
+	int on = i == gsel;
+	color_t bg = on ? C_SELBG : C_BG, dim = on && SEL_ON ? C_SELTX : C_DIM;
+	put_u(t, g.ssi, 1, ' ');
+	if (!g.heard) put_s(p, "not heard yet");
+	else {
+		if (g.enc) p = put_s(p, "encrypted  ");
+		else if (g.party) { p = put_u(p, g.party, 1, ' '); p = put_s(p, "  "); }
+		put_ago(p, millis() - g.ms);
+		if (CARD_X + 24 + gfx_text_w(&f_small, t) + 8 + gfx_text_w(&f_tiny, r) > CARD_X + CARD_W - 8) put_ago(r, millis() - g.ms);	// (long numbers: only when)
+	}
+	gfx_item_t it[3] = { { &f_small, CARD_X + 24, (int16_t)(y + 1), on ? C_SELTX : C_TEXT, t },
+		{ &f_tiny, (int16_t)(CARD_X + CARD_W - 8 - gfx_text_w(&f_tiny, r)), (int16_t)(y + 4), g.enc && !(on && SEL_ON) ? C_ORANGE : dim, r },
+		{ &f_small, CARD_X + 8, (int16_t)(y + 2), on && SEL_ON ? C_SELTX : C_GREEN, "*" } };
+	gfx_text_panel(CARD_X, y, CARD_W, GROUP_H, bg, it, g.mark ? 3 : 2);
+}
+static void groups_draw(void)
+{
+	char t[32];
+	int n = 0; tetra_heard_t g;
+	gsel = 0;
+	while (tetra_group(n, &g)) { if (g.ssi == group) gsel = (int8_t)n; n++; }	// the list moves, the choice stays on its talkgroup
+	groups_n = (int8_t)n;
+	if (gsel < gtop) gtop = gsel;
+	if (gsel >= gtop + GROUPS) gtop = (int8_t)(gsel - GROUPS + 1);
+	if (gtop > 0 && gtop + GROUPS > n) gtop = (int8_t)(n > GROUPS ? n - GROUPS : 0);
+	put_s(put_u(t, (uint32_t)n, 1, ' '), n == 1 ? " talkgroup" : " talkgroups");
+	two(&f_tiny, 153, 15, n ? t : "No talkgroups yet", C_DIM, tetra_only(-1) ? "only marked *" : "hearing all", tetra_only(-1) ? C_GREEN : C_DIM, C_BG);
+	for (int i = 0; i < GROUPS; i++) group_draw(gtop + i);
+	scroll_bar(GROUP_Y, GROUPS * GROUP_H, gtop, GROUPS, n);
+}
+
 static void detail_line(int i, const char *name, const char *value, color_t c)
 {
 	int y = LINE_Y + i * LINE_H;
@@ -120,9 +235,9 @@ static void detail_draw(void)
 	char t[48], *p;
 	tetra_view_t v; tetra_view(&v);
 	if (v.cell) put_net(t, v.mcc, v.mnc); else put_s(t, v.state == TETRA_LOST ? "No TETRA here" : "Listening...");
-	centre(v.cell ? &f_big : &f_med, 62, 34, t, v.cell ? C_GREEN : C_DIM, C_CARD);
+	centre(v.cell ? &f_big : &f_med, 60, 34, t, v.cell ? C_GREEN : C_DIM, C_CARD);
 	p = put_freq(t, v.hz, 4); put_s(p, " MHz");
-	centre(&f_small, 100, 20, t, C_TEXT, C_CARD);
+	centre(&f_small, 98, 20, t, C_TEXT, C_CARD);
 	put_dbm(t, v.rssi_dbm); detail_line(0, "Signal", t, C_TEXT);
 	if (v.quality == 0xFF) put_s(t, "-"); else { p = put_u(t, v.quality, 1, ' '); put_s(p, " %"); }
 	detail_line(1, "Quality", t, v.quality == 0xFF ? C_DIM : v.quality >= 80 ? C_GREEN : C_ORANGE);
@@ -137,6 +252,9 @@ static void detail_draw(void)
 	detail_line(6, "Offset", t, C_TEXT);
 	p = put_u(t, (uint32_t)tetra_load(), 1, ' '); p = put_s(p, " %, lost "); p = put_u(p, tetra_lost(), 1, ' '); if (tetra_flip(0)) put_s(p, ", flip");
 	detail_line(7, "Decoder", t, C_DIM);
+	int rate = tetra_tone_rate();
+	if (rate) put_s(put_u(t, (uint32_t)rate, 1, ' '), " a second"); else if (v.voice) put_s(put_u(t, tetra_heard(), 1, ' '), " frames"); else put_s(t, "no speech tables");
+	detail_line(8, "Sound", t, rate && (rate < 7800 || rate > 8200) ? C_ORANGE : C_DIM);
 }
 
 static int has_dot(void) { for (int i = 0; typed[i]; i++) if (typed[i] == '.') return 1; return 0; }
@@ -162,10 +280,17 @@ static void page_draw(void)
 		return;
 	}
 	if (typing) { typing_draw(1); return; }
+	if (detail == CALLS) {
+		app_title("TETRA calls");
+		gfx_round(CARD_X, 54, CARD_W, 98, 14, C_CARD, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 283, "OK: mark   #: all or marked   *: details", C_DIM, C_BG);
+		call_draw(); groups_draw();
+		return;
+	}
 	if (detail) {
 		app_title("TETRA cell");
-		gfx_round(CARD_X, 54, CARD_W, LINE_Y + LINES * LINE_H + 8 - 54, 14, C_CARD, C_BG);
-		gfx_text_c(&f_tiny, SAFE_W / 2, 286, "*: search    Back: list    1-9: type MHz", C_DIM, C_BG);
+		gfx_round(CARD_X, 54, CARD_W, LINE_Y + LINES * LINE_H + 4 - 54, 14, C_CARD, C_BG);
+		gfx_text_c(&f_tiny, SAFE_W / 2, 286, "OK: sound test     Back or *: calls", C_DIM, C_BG);
 		detail_draw();
 		return;
 	}
@@ -180,11 +305,12 @@ static void page_draw(void)
 void tetra_draw(void) { page_draw(); }
 
 static void find(void) { detail = typing = 0; chosen = 0; sel = top = 0; tetra_find(); page_draw(); }
-static void listen(uint32_t hz) { tetra_listen(hz); chosen = hz; detail = 1; typing = 0; page_draw(); }
+static void listen(uint32_t hz) { tetra_listen(hz); chosen = hz; detail = CALLS; typing = 0; group = 0; gtop = 0; page_draw(); }
 void tetra_open(void)			// (the screen is drawn by the caller)
 {
 	uint32_t hz = kept_hz();
-	detail = typing = 0; since = 0; sel = top = 0; chosen = 0;
+	detail = typing = 0; since = 0; sel = top = 0; chosen = 0; group = 0; gtop = 0;
+	kept_groups();
 	if (kept()) tetra_set_band(saved.x[KEEP] - 1);
 	else {					// nothing kept yet: the band the channel is in, but not 70 cm (a DMR channel)
 		uint32_t at = radio_tetra_vfo();
@@ -195,11 +321,11 @@ void tetra_open(void)			// (the screen is drawn by the caller)
 	}
 	failed = !radio_tetra(1);
 	if (failed) return;
-	if (hz) { tetra_listen(hz); detail = 1; }
+	if (hz) { tetra_listen(hz); detail = CALLS; }
 	else tetra_find();
 }
 void tetra_leave(void) { radio_tetra(0); }
-int tetra_back(void)				// 1: a digit less, or from a cell back to the list
+int tetra_back(void)				// 1: a digit less, from the details to the calls, or from a cell to the list
 {
 	if (failed) return 0;
 	if (typing) {
@@ -208,7 +334,7 @@ int tetra_back(void)				// 1: a digit less, or from a cell back to the list
 		return 1;
 	}
 	if (!detail) return 0;
-	detail = 0; page_draw();
+	detail--; page_draw();
 	return 1;
 }
 
@@ -225,18 +351,39 @@ static void typing_key(int k)
 	}
 	typing_draw(0);
 }
+static void calls_key(int k)
+{
+	tetra_heard_t g;
+	if ((k == K_UP || k == K_DOWN) && groups_n) {
+		if (tetra_group((gsel + (k == K_DOWN ? 1 : groups_n - 1)) % groups_n, &g)) group = g.ssi;
+	}
+	else if (k == K_OK && tetra_group(gsel, &g)) {
+		group = g.ssi;
+		if (!tetra_mark(g.ssi, !g.mark)) { ui_toast("16 talkgroups are marked:\nunmark one first"); return; }
+		keep_groups();
+	}
+	else if (k == K_HASH) {
+		if (!tetra_marks(0, 0)) { ui_toast("Mark a talkgroup first\n(OK in the list)"); return; }
+		(void)tetra_only(!tetra_only(-1));
+		keep_groups();
+	}
+	else return;
+	call_draw(); groups_draw();
+}
 void tetra_key(int k)
 {
 	tetra_scan_cell_t c;
 	if (failed) return;
 	if (typing) { typing_key(k); return; }
 	if (k >= K_1 && k <= K_9) { typed[0] = (char)('0' + k - K_0); typed[1] = 0; typing = 1; page_draw(); return; }
-	if (k == K_STAR) { find(); return; }
 	if (k == K_0) { listen(radio_tetra_vfo()); return; }
-	if (detail) {
+	if (k == K_STAR) { if (detail) { detail = detail == CALLS ? DETAIL : CALLS; page_draw(); } else find(); return; }
+	if (detail == DETAIL) {
 		if (k == K_HASH) { tetra_flip(1); detail_draw(); }	// a test, in the guide only
+		else if (k == K_OK && !tetra_tone()) ui_toast("The speaker is in use");
 		return;
 	}
+	if (detail) { calls_key(k); return; }
 	if ((k == K_UP || k == K_DOWN) && shown_n) {
 		sel = (int8_t)((sel + (k == K_DOWN ? 1 : shown_n - 1)) % shown_n);
 		rows_draw();
@@ -260,6 +407,7 @@ void tetra_tick(uint32_t ms)
 	if (!tetra_view(&v)) { tetra_open(); page_draw(); return; }	// (the PC or an alert had the radio meanwhile)
 	if (chosen && v.cell && !v.scan) { keep(chosen); chosen = 0; }	// a network is there: TETRA opens on it next time
 	if (typing) return;
+	if (detail == CALLS) { call_draw(); if (++slow >= 3) { slow = 0; groups_draw(); } return; }	// (the list at a calmer pace: the decoder needs the time)
 	if (detail) { detail_draw(); return; }
 	if (tetra_found(shown_n, &c) || (shown_n && !tetra_found(shown_n - 1, &c))) rows_draw();
 	list_head();

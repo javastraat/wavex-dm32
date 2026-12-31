@@ -390,13 +390,22 @@ The digital voice apps in one place: **P25 trunking** (the P25 app), **Reflector
 
 **TETRA** shows the TETRA networks around you. It opens on the last cell you listened to, also after the radio was off. The first time it searches: it measures a band of 10 MHz (420-430 MHz, or the one your channel is in), tries the strong signals and lists every cell: frequency, network code (country and network, such as 204-641), level, area, and *encryption* or *clear*. This takes one to two minutes.
 
-- <kbd>OK</kbd>: stay on the selected cell: signal, quality, colour code, main carrier, offset. <kbd>Back</kbd>: the list again
+- <kbd>OK</kbd>: stay on the selected cell and see its calls (below). <kbd>Back</kbd>: the list again
 - type a frequency (380 to 470 MHz), such as <kbd>4</kbd><kbd>2</kbd><kbd>2</kbd><kbd>6</kbd><kbd>1</kbd><kbd>2</kbd><kbd>5</kbd>, then <kbd>OK</kbd>: listen there. Your channel and VFO stay as they are
 - <kbd>0</kbd>: listen on your channel's or VFO's frequency
-- <kbd>*</kbd>: search again. <kbd>#</kbd> on the list: the next band, 380-390 up to 460-470 MHz; the band is remembered
-- on a cell, <kbd>#</kbd>: the audio the other way up, a test for when known cells are never found
+- <kbd>*</kbd> on the list: search again. <kbd>#</kbd> on the list: the next band, 380-390 up to 460-470 MHz; the band is remembered
 
-It only receives: PTT, beacons and digital voice are off while it is open. There is no voice yet, and encrypted calls can't be heard by anyone without the key.
+**The calls of a cell.** The card shows the call on the air: the talkgroup (green: you hear it, orange: encrypted), the number of the radio that talks and for how long. Under it are the talkgroups heard since you opened the cell, the latest first.
+
+- <kbd>Up</kbd>/<kbd>Down</kbd>: select a talkgroup. <kbd>OK</kbd>: mark it (a green *), or take the mark away
+- <kbd>#</kbd>: hear only the marked talkgroups, or all again. The first four marks are remembered after the radio was off
+- <kbd>*</kbd>: the details: signal, quality, colour code, main carrier, offset, and how busy the decoder is. <kbd>OK</kbd> there is a sound test: a tone of 1.4 seconds, after which *Sound* should say about 8000 a second. <kbd>#</kbd> there turns the audio the other way up, a test for when known cells are never found
+
+Encrypted calls are shown and stay silent: nobody can hear them without the key. Their talkgroup numbers are often scrambled too. Private calls (one radio to another) are shown but not played.
+
+**Sound.** Clear calls need the speech tables of the TETRA standard. They belong to ETSI and may not be passed on, so no WaveX download has them: the page then says *no sound* and only shows the calls. You can add them for your own radio: download [EN 300 395-2](https://www.etsi.org/deliver/etsi_en/300300_300399/30039502/01.03.03_60/en_30039502v010303p0.zip) from ETSI, build WaveX, and run `make tetra-voice ETSI=<the zip>`. Don't share that firmware.
+
+It only receives: PTT, beacons and digital voice are off while it is open.
 
 ### SCOPE
 

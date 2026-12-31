@@ -310,7 +310,9 @@ void dpmrtx_start(const dpmrtx_cfg_t *c) { sim_gw_dst = c->dst; sim_gw_grp = 1; 
 void dpmrtx_stop(void) { sim_tx = 0; } int dpmrtx_chunk(uint8_t o[36]) { return 0; }
 void nxdn_start_rate(int r) {}
 void c7_dtmf(uint16_t l, uint16_t h) {} void c7_mic_pcm(int on) {}
-void voice_out(const int16_t *p) {}
+uint32_t sim_voice;	// speech or beeps played, in 20 ms frames
+void voice_out(const int16_t *p) { (void)p; sim_voice++; }
+uint32_t voice_pushed(void) { return sim_ms * 8; }
 int voice_room(void) { return 1; }
 int voice_room_frames(int frames) { (void)frames; return 1; }
 void voice_idle_check(void) {}
@@ -413,6 +415,7 @@ int rf_dcs_probe_read(void) { return dcs_asked ? sim_dcs_way : 0; }
 void rf_sub_scan(int on) { (void)on; }
 int rf_sub_scan_read(uint16_t *v) { (void)v; return 0; }
 
+#include "../src/tetra/tetra_acelp.h"
 // TETRA: recorded or made-up carriers as the 32 kHz tap gives them, SIM_TETRA="hz=file,hz=file" (16 bit little endian,
 // played round and round; tests/tetra_gen.c makes them), and hiss where there is none
 int codec_start(void) { return 0; }
@@ -423,6 +426,15 @@ static uint32_t wide_from; static int wide_on;
 int c7_wide_start(int16_t *ring, uint32_t size) { (void)ring; (void)size; wide_on = 1; wide_from = sim_ms * 32; return 1; }
 void c7_wide_stop(void) { wide_on = 0; }
 void c7_wide_flush(void) { wide_from = sim_ms * 32; }
+const tetra_tables_t *tetra_tables_room(void)	// SIM_TETRA_TABLES: made-up speech codebooks (tetra_gen tables <file>)
+{
+	static tetra_tables_t none; static const tetra_tables_t *t;
+#ifndef WASM
+	long n; char *f = getenv("SIM_TETRA_TABLES");
+	if (!t && f && !(t = sim_load(f, &n))) t = &none;
+#endif
+	return t ? t : &none;
+}
 int c7_wide_take(int16_t *out, int n)
 {
 	static struct { uint32_t hz; int16_t *x; long n; } c[8]; static int nc = -1;

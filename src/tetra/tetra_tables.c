@@ -12,7 +12,8 @@ static const union {
 } room = { .empty = { TETRA_TABLES_MAGIC, TETRA_TABLES_VERSION, sizeof(tetra_tables_t) - 16, 0xFFFFFFFFu,
 		      { [0 ... sizeof(tetra_tables_t) - 17] = 0xFF } } };
 
-const tetra_tables_t *tetra_tables_room(void)
+// (WaveX: weak, so the simulator can bring made-up ones)
+__attribute__((weak)) const tetra_tables_t *tetra_tables_room(void)
 {
 	const tetra_tables_t *t = &room.t;
 

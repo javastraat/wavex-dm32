@@ -1,10 +1,15 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // A made-up TETRA cell as the 32 kHz tap gives it, for the simulator (SIM_TETRA in sim/sim_hw.c). The bursts are built
 // as in tetra_test.c (Copyright (c) 2026 M17Forge contributors, EA1NK); no real network is in here.
-//   tetra_gen file mcc mnc colour area carrier(25 kHz steps) offset(0..3) encryption(0/1) hiss(kHz) [s]
+//   tetra_gen file mcc mnc colour area carrier(25 kHz steps) offset(0..3) encryption(0/1) hiss(kHz) [s|c|e [group talker]]
 // s: a carrier with sync bursts only, its SYSINFO in their second half
+// c, e: a group call on timeslot 2 all the time, clear (made-up speech) or its signaling encrypted
+//   tetra_gen tables file: made-up speech codebooks for SIM_TETRA_TABLES
 #include <stdio.h>
 #include "tetra_signal.h"
+#include "tetra_speech_coder.h"
+#include "../src/tetra/tetra_dl.h"
+#define MARKER 20
 
 #define BURSTS 288			// four multiframes: 4.08 s, played round
 static uint8_t tx[BURSTS * 510];
@@ -31,11 +36,44 @@ static uint8_t *burst_new(void)
 	ntx += 510;
 	return b;
 }
+// The call's announcement on the control timeslot, as in tetra_test.c: MAC-RESOURCE with the group, the usage marker, the
+// channel (timeslot 2 of this carrier) and D-TX-GRANTED with the talker
+static void announce(uint8_t *mr, uint32_t group, uint32_t talker, unsigned carrier, int enc)
+{
+	unsigned p;
+	bits_put(mr, 13, 6, 3);
+	p = bits_put(mr, 16, group, 24); p = bits_put(mr, p, MARKER, 6);
+	p = bits_put(mr, p, 0, 2); p = bits_put(mr, p, 1, 1);
+	p = bits_put(mr, p, 0, 2); p = bits_put(mr, p, 4, 4); p = bits_put(mr, p, 3, 2); p = bits_put(mr, p, 0, 2);
+	p = bits_put(mr, p, carrier, 12); p = bits_put(mr, p, 0, 1); p = bits_put(mr, p, 1, 2); p = bits_put(mr, p, 2, 4);
+	p = bits_put(mr, p, 2, 3); p = bits_put(mr, p, TETRA_D_TX_GRANTED, 5);
+	p = bits_put(mr, p, 777, 14); p = bits_put(mr, p, 0, 5); p = bits_put(mr, p, 1, 1); p = bits_put(mr, p, 0, 1);
+	p = bits_put(mr, p, 1, 1); p = bits_put(mr, p, 1, 2); p = bits_put(mr, p, talker, 24);
+	if (p & 7u) { mr[2] = 1; mr[p++] = 1; while (p & 7u) p++; }
+	bits_put(mr, 7, p / 8, 6);
+	if (enc) bits_put(mr, 4, 2, 2);
+}
+static void full_burst(const uint8_t *full, const uint8_t *speech, unsigned access)	// a whole timeslot: signaling or speech
+{
+	uint8_t *b = burst_new(), x[432], a[30];
+	if (full) encode(full, 432, 103, code, x);
+	else { for (unsigned i = 0; i < 432; i++) x[i] = bit(speech, i); scramble(x, 432, code); }
+	memcpy(b + 14, x, 216); memcpy(b + 282, x + 216, 216);
+	aach(access, a);
+	memcpy(b + 230, a, 14); memcpy(b + 266, a + 14, 16);
+	train(b + 244, 0x343A74u, 22);
+}
 int main(int c, char **v)
 {
+	if (c == 3 && !strcmp(v[1], "tables")) {
+		codebooks();
+		FILE *f = fopen(v[2], "wb");
+		return !f || fwrite(&tab, sizeof tab, 1, f) != 1 || fclose(f) != 0;
+	}
 	if (c < 10) { fprintf(stderr, "tetra_gen file mcc mnc colour area carrier offset encryption hiss\n"); return 2; }
 	unsigned mcc = (unsigned)atoi(v[2]), mnc = (unsigned)atoi(v[3]), cc = (unsigned)atoi(v[4]);
-	uint8_t si[124] = { 0 };
+	uint8_t si[124] = { 0 }, mr[268] = { 0 };
+	int kind = c > 10 ? v[10][0] : 0;
 	code = ((mcc << 20 | mnc << 6 | cc) << 2) | 3u;
 	bits_put(si, 0, 2, 2);			// broadcast, SYSINFO
 	bits_put(si, 4, (uint32_t)atoi(v[6]), 12);
@@ -43,10 +81,21 @@ int main(int c, char **v)
 	bits_put(si, 20, (uint32_t)atoi(v[7]), 2);
 	bits_put(si, 82, (uint32_t)atoi(v[5]), 14);
 	bits_put(si, 122 - 0, (uint32_t)atoi(v[8]), 1);	// the BS service details' air interface encryption bit
+	if (kind == 'c' || kind == 'e') announce(mr, c > 11 ? (uint32_t)atoi(v[11]) : 1001, c > 12 ? (uint32_t)atoi(v[12]) : 2048001, (unsigned)atoi(v[6]), kind == 'e');
+	seed = 5;
 	for (unsigned i = 0; i < BURSTS; i++) {
 		unsigned tn = i % 4 + 1, fn = i / 4 % 18 + 1, mn = i / 72 + 1;
+		if (mr[2] && tn == 1 && i % 8 == 4) { full_burst(mr, NULL, 0); continue; }
+		if (mr[2] && tn == 2 && fn != 18) {		// (frame 18 is control on every timeslot)
+			uint8_t fr[2][TETRA_FRAME_BYTES], slot[TETRA_SLOT_BYTES];
+			for (unsigned k = 0; k < sizeof fr; k++) fr[k / TETRA_FRAME_BYTES][k % TETRA_FRAME_BYTES] = (uint8_t)rnd16();
+			fr[0][17] &= 0x80; fr[1][17] &= 0x80;
+			speech_encode(fr, false, slot);
+			full_burst(NULL, slot, 1u << 12 | MARKER << 6 | MARKER);
+			continue;
+		}
 		uint8_t *b = burst_new(), a[30], d[60] = { 0 };
-		if (c > 10 || (tn == 1 && i % 8 == 0)) {
+		if (kind == 's' || (tn == 1 && i % 8 == 0)) {
 			bits_put(d, 4, cc, 6); bits_put(d, 10, tn - 1, 2); bits_put(d, 12, fn, 5); bits_put(d, 17, mn, 6);
 			bits_put(d, 31, mcc, 10); bits_put(d, 41, mnc, 14);
 			encode(d, 120, 11, 3, b + 94);

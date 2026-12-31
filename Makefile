@@ -78,6 +78,15 @@ APRS_TEST = src/ax25.c src/fx25.c src/il2p.c src/afsk.c src/aprs_fmt.c
 tnccd: | build
 	gcc -O2 -Wall -Wextra -Isrc -o build/tnc_cd_test tests/tnc_cd_test.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c
 
+# TETRA with sound, for your own radio only: ETSI's speech tables, from the zip you download there (docs/GUIDE.md, TETRA),
+# into a copy of the image, and its installer. ETSI's tables may not be passed on: don't share these files, or commit them
+ETSI_ZIP = $(patsubst ~/%,$(HOME)/%,$(ETSI))
+tetra-voice: build/wavex-dm32.bin
+	@test -n "$(ETSI)" || { echo "make tetra-voice ETSI=<the zip from ETSI>"; exit 1; }
+	@test -f "$(ETSI_ZIP)" || { echo "Not found: $(ETSI_ZIP)"; exit 1; }
+	python3 tools/tetra_tables.py "$(ETSI_ZIP)" --image build/wavex-dm32.bin -o build/wavex-dm32-tetra-voice.bin
+	python3 tools/make_flasher.py $(or $(V),tetra-voice) build/wavex-dm32-tetra-voice.bin build/wavex-dm32-installer-tetra-voice.html
+
 # The tests that run on the PC (the ones that need other projects' reference code are not here)
 test: sim
 	# 1.8 (#241): dual watch looks, the tone finder's channel, squelch per side; a waypoint at latitude -0.00001
@@ -85,8 +94,9 @@ test: sim
 	# 1.8 test10 (wavex-uv32 #203): what the radio may send by itself on a DMR channel
 	sh tests/selftx_test.sh
 	# TETRA: the decoder against a made-up network's signal (DM32-NK's tests), then the search and the screen
-	for t in tetra_test tetra_rx_test tetra_scan_test; do gcc -O2 -Wall -Wextra -Isrc -Itests -o build/$$t tests/$$t.c $(TETRA) -lm && ./build/$$t || exit 1; done
+	for t in tetra_test tetra_rx_test tetra_scan_test tetra_voice_test; do gcc -O2 -Wall -Wextra -Isrc -Itests -o build/$$t tests/$$t.c $(TETRA) -lm && ./build/$$t || exit 1; done
 	gcc -O2 -Wall -Wextra -o build/tetra_gen tests/tetra_gen.c -lm
+	python3 tools/tetra_tables.py --self-test
 	sh tests/tetra_ui_test.sh
 	gcc -O2 -Wall -Wextra -Isrc -o build/waypts_test tests/waypts_test.c src/waypts.c
 	./build/waypts_test
@@ -237,7 +247,7 @@ build:
 
 clean:
 	rm -rf build
-.PHONY: all sim test wasm demo asan clean tnccd ui-sources
+.PHONY: all sim test wasm demo asan clean tnccd ui-sources tetra-voice
 
 # the whole interface under the sanitizers, in full (a few minutes); "make test" runs the short form
 asan:

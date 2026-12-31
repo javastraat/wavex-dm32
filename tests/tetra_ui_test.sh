@@ -1,12 +1,13 @@
 #!/bin/sh
 # TETRA receive from the tap to the screen's data: three made-up cells on a band (tests/tetra_gen.c), a carrier that is
-# no TETRA, what a cell says, nothing transmitted while it is open, and the receiver back afterwards
+# no TETRA, what a cell says, its calls (clear, encrypted, marked talkgroups, no speech tables), nothing transmitted while it is open, and the receiver back afterwards
 set -u
 sim=${SIM:-build/sim}; gen=${GEN:-build/tetra_gen}
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/tetra.XXXXXX") || exit 1
 trap 'rm -rf "$tmp"' EXIT HUP INT TERM
 fails=0; count=0
-"$gen" "$tmp/a" 901 9999 17 4242 904 3 1 0.5 && "$gen" "$tmp/b" 901 1234 5 77 995 3 0 0.5 && "$gen" "$tmp/c" 901 641 1 100 1141 0 0 2.0 && "$gen" "$tmp/s" 901 77 9 321 1045 1 1 0.5 s || exit 1
+"$gen" "$tmp/a" 901 9999 17 4242 904 3 1 0.5 && "$gen" "$tmp/b" 901 1234 5 77 995 3 0 0.5 && "$gen" "$tmp/c" 901 641 1 100 1141 0 0 2.0 && "$gen" "$tmp/s" 901 77 9 321 1045 1 1 0.5 s &&
+"$gen" "$tmp/v" 901 4321 3 4242 984 3 0 0.5 c 1001 2048001 && "$gen" "$tmp/e" 901 1234 5 77 995 3 1 0.5 e 5551234 && "$gen" tables "$tmp/tab" || exit 1
 export SIM_TETRA="422612500=$tmp/a,424887500=$tmp/b,428525000=$tmp/c,426131250=$tmp/s"
 ON='st:0,422612500,-71 st:1,424887500,-88 st:2,428525000,-97 st:3,425500000,-80 open:253'
 keep() { SIM_FLASH="$tmp/no-flash.bin" SIM_POKE="${2:-}" SIM_DUMP=x246,x249,x250,x251,x252,x253 "$sim" "t:100 $1" "$tmp/screen.rgb565" | tr '\n' ' '; }
@@ -37,5 +38,22 @@ check 'PTT refused while open, back to normal after' \
  "$(run "vfo:422612500 $ON t:1000 PTT rfhz PTTUP back tetra rfhz open:-1 t:500 PTT rfhz")" \
  '422612500 0 0|off|422612500 0 0|422612500 0 1|'
 check 'left for the home screen: the receiver back' "$(run "vfo:422612500 $ON t:1000 open:-1 t:20 tetra")" 'off|'
+# the calls: 424.6125 clear on talkgroup 1001, 424.8875 encrypted on 5551234; the tables are made up
+export SIM_TETRA="424612500=$tmp/v,424887500=$tmp/e"
+VON='st:0,424612500,-71 st:1,424887500,-88 open:253 t:100 0 t:4000 tcall t:1000 tcall'
+calls() { SIM_TETRA_TABLES="$tmp/tab" run "$1" "${2:-}" | cut -d'|' -f"$3"; }
+check 'a clear call plays' "$(calls "vfo:424612500 $VON" '' 2)" 'hears 1001 from 2048001 sound / 1001'
+check 'without the speech tables it is shown only' "$(run "vfo:424612500 $VON" | cut -d'|' -f2)" 'hears 1001 from 2048001 silent / 1001'
+check 'an encrypted call is shown, and silent' "$(calls "vfo:424887500 $VON" '' 2)" 'shows 5551234 from 0 enc silent / 5551234 enc'
+check 'only the marked: this talkgroup is' "$(calls "vfo:424612500 $VON ok # t:1000 tcall" '' 3)" 'hears 1001 from 2048001 sound / 1001 * only'
+check 'nothing marked: # does nothing' "$(calls "vfo:424612500 $VON # t:1000 tcall" '' 3)" 'hears 1001 from 2048001 sound / 1001'
+# 1002 = 0xEA 0x03, marked before power-off, with "only the marked ones"
+M='x230=234,x231=3,x233=127,x237=1,x241=127'
+check 'marks are kept: another talkgroup is silent' "$(calls "vfo:424612500 $VON" "$M" 2)" 'shows 1001 from 2048001 silent / 1002 * / 1001 only'
+check 'all again with #' "$(calls "vfo:424612500 $VON # t:1000 tcall" "$M" 3)" 'hears 1001 from 2048001 sound / 1002 * / 1001'
+check 'marked with OK: kept' "$(SIM_FLASH="$tmp/no-flash.bin" SIM_DUMP=x230,x231,x233,x237,x241 "$sim" "t:100 vfo:424612500 $VON ok #" "$tmp/screen.rgb565" | tail -5 | tr '\n' ' ' | sed 's/.*|//')" 'x230=233 x231=3 x233=127 x237=1 x241=127 '
+check 'closed and opened again: still marked' "$(calls "vfo:424612500 $VON ok # open:-1 t:100 open:253 t:100 0 t:4000 tcall" '' 3)" 'hears 1001 from 2048001 sound / 1001 * only'
+check 'left: no sound any more' "$(calls "vfo:424612500 $VON open:-1 t:500 tcall" '' 3)" 'off'
+check 'a band search plays nothing' "$(calls "vfo:424612500 $VON back * t:3000 tcall t:20000 tcall" '' 4 | grep -oE 'silent|sound')" 'silent'
 printf '%d of %d TETRA checks passed\n' $((count-fails)) "$count"
 [ "$fails" = 0 ]

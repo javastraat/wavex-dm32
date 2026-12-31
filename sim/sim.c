@@ -424,6 +424,13 @@ int main(int argc, char **argv)
 				if (v.scan == TETRA_SCAN_OFF) { if (v.cell) printf(" on %u %d-%d q%d", (unsigned)v.hz, v.mcc, v.mnc, v.quality); else printf(" on %u nothing", (unsigned)v.hz); }
 				printf("|"); continue;
 			}
+			if (!strcmp(t, "tcall")) {	// tests: TETRA's call, speech played or not, and the talkgroups heard
+				tetra_view_t v; tetra_heard_t g; extern uint32_t sim_voice; static uint32_t was; if (!tetra_view(&v)) { printf("off|"); continue; }
+				printf("%s%s%u from %u%s%s", v.playing ? "hears " : v.ssi ? "shows " : "no call ", v.individual ? "private " : "", (unsigned)v.ssi, (unsigned)v.party, v.enc ? " enc" : "", sim_voice - was > 20 ? " sound" : " silent");
+				was = sim_voice;
+				for (int i = 0; tetra_group(i, &g); i++) printf(" / %u%s%s", (unsigned)g.ssi, g.enc ? " enc" : "", g.mark ? " *" : "");
+				printf("%s|", v.filter ? " only" : ""); continue;
+			}
 			if (!strcmp(t, "rfhz")) { printf("%u %d %d|", (unsigned)rf.hz, rv.mode, rv.tx); continue; }	// tests: the receiver's frequency, the mode, transmitting
 			if (!strncmp(t, "set:", 4)) { void ui_demo_setting(int, int); const char *c = strchr(t, ','); ui_demo_setting(atoi(t + 4), c ? atoi(c + 1) : 0); continue; }	// tests: a Settings row (number, value)
 			if (!strncmp(t, "inbox:", 6)) {	// EA7JRS: tests: a message into the inbox, inbox:<type>,<from>,<text> (_ for a space)

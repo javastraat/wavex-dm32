@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
-// WaveX DM-32: TETRA receive, networks only (the cells of a band, or one cell). The decoder is src/tetra/ (M17Forge
+// WaveX DM-32: TETRA receive: the cells of a band, or one cell with its calls. A clear call plays when ETSI's speech
+// tables are in the image (tools/tetra_tables.py; never in the repository or a published image). The decoder is src/tetra/ (M17Forge
 // contributors, EA1NK, lyra XE1POC: see src/tetra/THIRD_PARTY). It runs in the voice codec's memory, so there is no
 // digital voice while it is on, and nothing transmits. An encrypted cell is shown as encrypted; nothing here opens it
 #pragma once
@@ -22,3 +23,14 @@ int tetra_view(tetra_view_t *v);	// 0: not running
 int tetra_load(void);			// the decoder's share of the CPU in the last second, percent
 uint32_t tetra_lost(void);		// samples lost since the start, in blocks of 8 ms
 int tetra_flip(int change);		// the discriminator upside down, as a test; returns how it is
+
+uint32_t tetra_heard(void);		// speech frames decoded since the start (30 ms each)
+// The talkgroups: marked ones first, then the latest heard; 0 past the end. The marks stay when TETRA is closed
+int tetra_group(int i, tetra_heard_t *g);
+int tetra_mark(uint32_t ssi, int on);	// 0: no room for another
+int tetra_marks(uint32_t *ssi, int max);	// how many there are, up to max of them in ssi
+int tetra_only(int on);			// 1 hear only the marked ones, 0 all, -1 just ask; returns how it is now
+// The sound test: a tone of 1 kHz through the speaker while the tap runs; 0 if a call is playing. Then the samples a
+// second the speaker took: 8000 when its clock isn't changed by the tap's
+int tetra_tone(void);
+int tetra_tone_rate(void);		// 0: not measured
