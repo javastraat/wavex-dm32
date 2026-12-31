@@ -47,6 +47,7 @@ static int c4fm_gps;			// EA7JRS: Settings > Share GPS: our position in C4FM too
 #include "dmr.h"
 #include "nxdn.h"
 #include "p25.h"
+#include "tetra_radio.h"
 #include "port.h"
 
 // ---- WaveX's own channels (zone 0) ----
@@ -382,6 +383,7 @@ static int on_b;			// dual watch: side B on the receiver right now (its whole st
 static uint32_t dual_ms;
 static uint8_t tone_sig;		// 1.8: the Tone app hears a signal (counts down 0.5 s after it goes)
 int radio_tone_signal(void) { return tone_sig != 0; }
+static int tetra_on;			// the TETRA app has the receiver (tetra_radio.c)
 static int tonefind_on;			// the Tone app is listening for a CTCSS tone or DCS code on the flat audio (tap 11)
 static int pager_on;			// the Pager app is open: POCSAG from the flat discriminator audio (tap 10)
 static int ssdv_baud;			// APRS+ (EA7JRS): the SSDV app is open: FSK images from the flat audio (tap 12), 4800 or 2400 Bd
@@ -1040,7 +1042,7 @@ static void tune(void)
 {
 	if (dg_over && dg_over_at != dg_here()) dg_over = 0;	// another channel: the typed DG-ID goes
 	if (ov.on && (vfo || ov.z != zone || ov.i != (int)idx)) ov.on = 0;	// Quick settings (PR #153): left that channel
-	if (txing) return;
+	if (txing || tetra_on) return;		// (TETRA: tuned when it lets the receiver go)
 	if (hot_on) {
 		tap_stop();
 		if (dmr_active()) dmr_stop();
@@ -1334,6 +1336,7 @@ static void ptt_b_done(void)	// the other-side transmission is over: the side in
 }
 int radio_ptt(int down)
 {
+	if (tetra_on && down) { why = "TETRA is open:\nreceive only"; return 0; }
 	if (down && !txing && !ptt_keep_b) radio_b_back();	// dual watch: PTT talks on the side in use (1.8: also ends a short look at B, so a refused PTT can't leave the receiver there)
 	if (down && !txing) { why = ""; c7_mic_gain(digital_now() && mic_dig_db != 0xFF ? mic_dig_db : mic_fm_db); }	// a new transmission: no leftover message (e.g. "Call update sent") when it ends
 	if (!down) {
@@ -1734,6 +1737,31 @@ void scope_stop(void) { sc_settle = 0; if (scope_on) { scope_on = 0; rf_mute(hol
 void radio_retune(void) { if (!txing && !scope_on) tune(); }	// 1.5: the receiver set up again (Hunt's attenuator off)
 
 // ---- decoders: the receive audio to APRS and POCSAG while their apps are open (APRS also on 144.390) ----
+uint32_t radio_tetra_vfo(void) { return rx_now(); }
+int radio_tetra(int on)
+{
+	on = on != 0;
+	if (on == tetra_on) return 1;
+	if (on) {
+		if (txing) return 0;
+		if (rf_napping()) rf_sleep(0);
+		tap_stop();
+		if (dmr_active()) dmr_stop();
+		rf_decode(0);
+		voice_init();			// the 2 ms timer that collects the samples
+		rf_receive_only(1);
+		if (!tetra_start()) { rf_receive_only(0); rf_dmr(0, 0); tune(); return 0; }
+		rv.rx = 0; changed = 1;
+		tetra_on = 1;
+		return 1;
+	}
+	tetra_stop();
+	rf_dmr(0, 0);
+	rf_receive_only(0);
+	tetra_on = 0;
+	tune();
+	return 1;
+}
 void radio_tone_find(int on)		// listen for the tone (no voice meanwhile)
 {
 	on = on != 0;
@@ -2252,6 +2280,7 @@ static uint8_t digital_level(int on)
 void radio_tick(uint32_t ms)
 {
 	cat_tick(ms);
+	if (tetra_on) { tetra_poll(); return; }	// nothing else listens or transmits meanwhile
 	// 1.5 (PR #86): digital transmissions counted here (FM's by rf_tx_off). Not phy_busy(): with the physical layer
 	// off it turns the modem's interrupts off too (DMR's, VOX's): called every tick, DMR stopped working (test8, test9)
 	if (txing && !rf_transmitting()) radio_duty_add(ms);

@@ -24,6 +24,7 @@
 #include "../src/ysf.h"
 #include "../src/dpmr.h"
 #include "../src/aprs.h"
+#include "../src/tetra_radio.h"
 // The sim's clock: millis() (sim_hw.c) moves with the time the script lets pass, so what times itself by it
 // (the DMR S-meter, the dPMR carrier gate, the PC notes) runs as on the radio. Was always 0
 extern uint32_t sim_ms;
@@ -416,6 +417,13 @@ int main(int argc, char **argv)
 			}
 			if (!strcmp(t, "PTT")) { ui_ptt(1); continue; }
 			if (!strcmp(t, "rvab")) { printf("%d %s %u %d sq%d / %s %u %d t%u|", rv.dual, rv.name, (unsigned)rv.hz, rv.mode, rv.sq, rv.b_name, (unsigned)rv.b_hz, rv.b_mode, (unsigned)rv.b_tone); continue; }	// tests: dual watch and the two sides
+			if (!strcmp(t, "tetra")) {	// tests: what TETRA shows: phase, the cells found, the cell it is on
+				tetra_view_t v; tetra_scan_cell_t c; if (!tetra_view(&v)) { printf("off|"); continue; }
+				printf("scan %d", v.scan);
+				for (int i = 0; tetra_found(i, &c); i++) printf(" / %u %d-%d la%d cc%d %d%s", (unsigned)c.hz, c.mcc, c.mnc, c.la, c.cc, c.dbm, !c.sysinfo ? " ?" : c.air_enc ? " enc" : "");
+				if (v.scan == TETRA_SCAN_OFF) { if (v.cell) printf(" on %u %d-%d q%d", (unsigned)v.hz, v.mcc, v.mnc, v.quality); else printf(" on %u nothing", (unsigned)v.hz); }
+				printf("|"); continue;
+			}
 			if (!strcmp(t, "rfhz")) { printf("%u %d %d|", (unsigned)rf.hz, rv.mode, rv.tx); continue; }	// tests: the receiver's frequency, the mode, transmitting
 			if (!strncmp(t, "set:", 4)) { void ui_demo_setting(int, int); const char *c = strchr(t, ','); ui_demo_setting(atoi(t + 4), c ? atoi(c + 1) : 0); continue; }	// tests: a Settings row (number, value)
 			if (!strncmp(t, "inbox:", 6)) {	// EA7JRS: tests: a message into the inbox, inbox:<type>,<from>,<text> (_ for a space)

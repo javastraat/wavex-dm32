@@ -386,7 +386,16 @@ Conventional P25 (Phase 1) receives and transmits on the ham bands; set your rad
 
 ### DIGITAL
 
-The digital voice apps in one place: **P25 trunking** (the P25 app), **Reflectors** (rooms through a hotspot or repeater with Pi-Star: M17, D-STAR, YSF and DMR, with XLX and Link status on DMR), **WIRES-X** and **DMR check** (<kbd>0</kbd>: the raw page; <kbd>OK</kbd> clears it). <kbd>Back</kbd> from any of them returns here.
+The digital voice apps in one place: **P25 trunking** (the P25 app), **Reflectors** (rooms through a hotspot or repeater with Pi-Star: M17, D-STAR, YSF and DMR, with XLX and Link status on DMR), **WIRES-X** and **DMR check** (<kbd>0</kbd>: the raw page; <kbd>OK</kbd> clears it) and **TETRA**. <kbd>Back</kbd> from any of them returns here.
+
+**TETRA** shows the TETRA networks around you. It measures a band of 10 MHz (the one your channel or VFO is in, else 420-430 MHz), tries the strong signals and lists every cell: frequency, network code (country and network, such as 204-641), level, area, and *encryption* or *clear*. This takes one to two minutes.
+
+- <kbd>OK</kbd>: stay on the selected cell: signal, quality, colour code, main carrier, offset. <kbd>Back</kbd>: the list again
+- <kbd>0</kbd>: listen on your channel's or VFO's frequency, for a carrier you know
+- <kbd>*</kbd>: search again. <kbd>#</kbd>: the next band
+- on a cell, <kbd>#</kbd>: the audio the other way up, a test for when known cells are never found
+
+It only receives: PTT, beacons and digital voice are off while it is open. There is no voice yet, and encrypted calls can't be heard by anyone without the key.
 
 ### SCOPE
 

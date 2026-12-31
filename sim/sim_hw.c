@@ -113,9 +113,11 @@ int tx_policy_ok(uint32_t hz, int digital);
 int sim_fm_keys;	// 1.8 test10: tests: FM key-ups
 int rf_tx_on(uint32_t hz, int wide, int power, int tone, uint16_t value) { sim_fm_keys++; if (tx_policy_ok(hz, 0)) { sim_tx = 1; return 1; } return 0; }
 int tx_policy(void) { return 0; }
-int tx_policy_ok(uint32_t hz, int digital) { return (hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000) || (!digital && ((hz >= 462550000 && hz <= 462725000) || (hz >= 467550000 && hz <= 467725000))); }
+static int sim_rx_only; void rf_receive_only(int on) { sim_rx_only = on; }
+int tx_policy_ok(uint32_t hz, int digital) { return !sim_rx_only && ((hz >= 144000000 && hz <= 148000000) || (hz >= 420000000 && hz <= 450000000) || (!digital && ((hz >= 462550000 && hz <= 462725000) || (hz >= 467550000 && hz <= 467725000)))); }
 const char *rf_tx_why(uint32_t hz, int digital)	// (as rf.c, for the sim)
 {
+	if (sim_rx_only) return "TETRA is open:\nreceive only";
 	if (hz >= 406000000u && hz <= 406100000u) return "406.0-406.1 MHz: distress\nbeacons, never transmitted";
 	if (!((hz >= 136000000u && hz <= 174000000u) || (hz >= 400000000u && hz <= 470000000u))) return hz < 136000000u ? "No transmitter below 136 MHz\nTX: 136-174, 400-470 MHz" : "No transmitter on this frequency\nTX: 136-174, 400-470 MHz";
 	if (!tx_policy_ok(hz, digital)) {
@@ -410,3 +412,37 @@ void rf_dcs_probe(uint16_t code) { dcs_asked = code; }
 int rf_dcs_probe_read(void) { return dcs_asked ? sim_dcs_way : 0; }
 void rf_sub_scan(int on) { (void)on; }
 int rf_sub_scan_read(uint16_t *v) { (void)v; return 0; }
+
+// TETRA: recorded or made-up carriers as the 32 kHz tap gives them, SIM_TETRA="hz=file,hz=file" (16 bit little endian,
+// played round and round; tests/tetra_gen.c makes them), and hiss where there is none
+int codec_start(void) { return 0; }
+void *codec_lend(uint32_t *size) { static uint8_t mem[0x14600 + 0x4000] __attribute__((aligned(16))); *size = sizeof mem; return mem; }	// (pointers are longer here)
+void rf_wide(uint32_t hz) { at = hz; }
+volatile uint32_t c7_wide_lost;
+static uint32_t wide_from; static int wide_on;
+int c7_wide_start(int16_t *ring, uint32_t size) { (void)ring; (void)size; wide_on = 1; wide_from = sim_ms * 32; return 1; }
+void c7_wide_stop(void) { wide_on = 0; }
+void c7_wide_flush(void) { wide_from = sim_ms * 32; }
+int c7_wide_take(int16_t *out, int n)
+{
+	static struct { uint32_t hz; int16_t *x; long n; } c[8]; static int nc = -1;
+	if (!wide_on || sim_ms * 32 - wide_from < (uint32_t)n) return 0;
+#ifndef WASM
+	if (nc < 0) {
+		nc = 0;
+		char *e = getenv("SIM_TETRA") ? strdup(getenv("SIM_TETRA")) : 0;
+		for (char *t = e, *next; t && nc < 8; t = next) {	// (not strtok: the script is being read with it)
+			next = strchr(t, ','); if (next) *next++ = 0;
+			char *f = strchr(t, '='); if (!f) continue;
+			*f++ = 0; c[nc].hz = (uint32_t)atol(t); c[nc].x = sim_load(f, &c[nc].n); c[nc].n /= 2;
+			if (c[nc].x && c[nc].n > 0) nc++;
+		}
+		free(e);
+	}
+#endif
+	static uint32_t hiss = 1;
+	int k = 0; while (k < nc && c[k].hz != at) k++;
+	for (int i = 0; i < n; i++) out[i] = k < nc ? c[k].x[(wide_from + (uint32_t)i) % (uint32_t)c[k].n] : (int16_t)((hiss = hiss * 1103515245u + 12345u) >> 18) - 8192;
+	wide_from += (uint32_t)n;
+	return n;
+}

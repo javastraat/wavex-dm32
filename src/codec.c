@@ -115,4 +115,11 @@ int codec_selftest(void)	// one decode and one encode; returns 1 when both came 
 }
 
 int codec_ready(void) { return ready; }
+void *codec_lend(uint32_t *size)
+{
+	ready = 0; half_built = 0;
+	status = "off while TETRA is open";
+	*size = WINDOW_END - WINDOW;
+	return (void *)WINDOW;
+}
 const char *codec_status(void) { return status; }

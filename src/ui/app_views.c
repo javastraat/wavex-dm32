@@ -96,6 +96,7 @@ static const ui_app_view_t views[A_NONE] = {
 	[A_SSDV] = { ssdv_open, ssdv_key },
 	[A_WEATHER] = { weather_draw, weather_key },
 	[A_WXALERT] = { weather_alert_draw, 0 },
+	[A_TETRA] = { tetra_draw, tetra_key },
 	[A_CALLER] = { caller_draw_full, 0 },
 };
 
