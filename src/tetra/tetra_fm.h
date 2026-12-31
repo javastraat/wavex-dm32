@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The RadioFoundry Authors (the license and their names: LICENSE-MIT)
 // TETRA downlink symbols from an FM discriminator: pi/4-DQPSK (EN 300 392-2 5), 18000 symbols/s, receive only.
 //
 // A wide discriminator's samples are the carrier's frequency; their running sum is its phase, so the phase step of a

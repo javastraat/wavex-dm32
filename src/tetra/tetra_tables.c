@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Changed for WaveX, 2026-12-31 (PD2EMC): tetra_tables_room is weak, for the simulator
 // The image's room for ETSI's speech codebooks (tetra_acelp.h): a header tools/tetra_tables.py looks for and erased
 // bytes. In a file of its own, so no compiler reads the empty ones in their place
 #include "tetra_acelp.h"

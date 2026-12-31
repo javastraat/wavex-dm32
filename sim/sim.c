@@ -74,6 +74,7 @@ static int key_of(const char *s)
 	return 0;
 }
 
+static unsigned rd32_(const uint8_t *p) { return (unsigned)p[0] | (unsigned)p[1] << 8 | (unsigned)p[2] << 16 | (unsigned)p[3] << 24; }
 int main(int argc, char **argv)
 {
 	disp_init();
@@ -208,6 +209,19 @@ int main(int argc, char **argv)
 				if (me) chm_set_own_id(&c, me);
 				if (cc >= 0) chm_set_dpmr_cc(&c, cc);
 				chans_add(z, -1, &c); radio_select(3 + z, chans_zone_len(z) - 1); continue;
+			}
+			if (!strncmp(t, "chan:", 5)) {	// tests: a channel into your first zone (made when there is none): chan:<record mode>,<Hz>[,1 direct mode]
+				unsigned m = 0, hz = 0, d = 0; sscanf(t + 5, "%u,%u,%u", &m, &hz, &d);
+				int z = chans_zones() ? 0 : chans_new_zone("Tests");
+				chan_t c; memset(&c, 0, sizeof c); snprintf(c.name, 14, "T%u", hz / 1000u); c.rx = hz; c.tx = m == 9 ? 0 : hz; c.digital = (uint8_t)m; c.wide = 1; c.cc = 1; c.ts = 1; c.group = 1;
+				void chm_set_tetra_direct(chan_t *, int);
+				if (m == 9) chm_set_tetra_direct(&c, (int)d);
+				chans_add(z, -1, &c); continue;
+			}
+			if (!strcmp(t, "rec")) {	// tests: the channel in use as its 40 bytes, those that are not 0
+				uint8_t r[40]; chans_encode(zone_chan(radio_zone(), radio_index()), r);
+				printf("%s %u/%u", rv.name, rd32_(r + 14), rd32_(r + 18)); for (int i = 22; i < 40; i++) if (r[i]) printf(" %d:%d", i, r[i]);
+				printf("|"); continue;
 			}
 			if (!strncmp(t, "sel:", 4)) { int z = 0, i = 0; sscanf(t + 4, "%d,%d", &z, &i); radio_select(3 + z, i); continue; }	// tests: channel i of your zone z
 			if (!strncmp(t, "xs:", 3)) { int i = 0, v = 0; sscanf(t + 3, "%d,%d", &i, &v); if (i >= 0 && i < (int)sizeof saved.x) saved.x[i] = (uint8_t)v; continue; }	// tests: a byte of saved.x

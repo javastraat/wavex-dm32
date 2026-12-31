@@ -179,6 +179,7 @@ uint32_t sim_ms; uint32_t millis(void) { return sim_ms; }	// 1.3.1; the time the
 int sim_codec; int codec_ready(void) { return sim_codec; }
 const char *codec_status(void) { return "no codec (sim)"; }
 int codec_selftest(void) { return 0; }
+int codec_load_ms(void) { return 0; }
 #include "../src/dmr.h"
 dmr_call_t dmr_call; dmr_stats_t dmr_stats;
 // Tools > DMR check: with SIM_DMRCHK set, a made-up over (for pictures of the screen; the modem isn't simulated)

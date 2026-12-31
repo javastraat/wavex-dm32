@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 PD2EMC
 // WaveX DM-32: TETRA receive on the radio (tetra_radio.h). The 2 ms timer collects the discriminator's 32 kHz samples
 // (c7000.c), the main loop decodes them and tunes. The search and the order of the work follow M17Forge's
 // radio_tetra.c (Copyright (c) 2026 M17Forge contributors, lyra XE1POC), without its tasks
@@ -8,6 +9,7 @@
 #include "codec.h"
 #include "mini.h"
 #include "rf.h"
+#include "settings.h"
 #include "voice.h"
 
 #define RATE		32000u
@@ -27,9 +29,9 @@ typedef struct {
 	tetra_scan_t scan;
 	int16_t ring[RING];
 	int16_t pcm[PCMN];
-} mem_t;
+} work_t;
 
-static mem_t *mem;			// in the codec's memory; 0: off
+static work_t *mem;			// in the codec's memory; 0: off
 static uint32_t want_hz, tuned_hz, ticked, span, work;
 static uint8_t load, flip;
 static uint8_t band = 4;		// 420-430 MHz
@@ -48,10 +50,12 @@ static uint16_t tone_rate;
 // The talkgroups marked: here, so they stay when TETRA is closed
 static uint32_t marks[MARKS];
 static uint8_t marks_n, only;
+static uint32_t stay_hz;			// told to stay there (0: not), and direct mode or not
+static uint8_t stay_direct;
 
 static void on_pcm(void *ctx, const int16_t x[TETRA_PCM_SAMPLES])
 {
-	mem_t *m = ctx;
+	work_t *m = ctx;
 	if (m->scan.phase != TETRA_SCAN_OFF) return;		// (a search passes cells: no snippets of them)
 	heard++;
 	pcm_ms = millis();
@@ -103,7 +107,7 @@ static char plain(uint8_t c)			// Latin-1 to what the fonts have
 }
 static void on_sds(void *ctx, const tetra_sds_t *s)
 {
-	mem_t *m = ctx;
+	work_t *m = ctx;
 	tetra_msg_t x;
 	int i = 0, k;
 	if (m->scan.phase != TETRA_SCAN_OFF) return;
@@ -147,11 +151,35 @@ static void retune(void)
 	c7_wide_flush();
 }
 
+// The first four marked talkgroups and "only the marked ones" are kept over power-off, in the 16 bytes of the first two
+// points of WaveX 1.6 (waypts.c brought those over in 1.7): x[230 + 0, 4, 8, 12] 3 bytes each, x[237] the choice,
+// x[233] and x[241] 0x7F, which makes them no valid latitude
+#define KEEPG 230
+void tetra_marks_keep(void)
+{
+	uint8_t b[16] = { 0 };
+	for (int i = 0; i < 4 && i < marks_n; i++) for (int k = 0; k < 3; k++) b[4 * i + k] = (uint8_t)(marks[i] >> (8 * k));
+	b[3] = b[11] = 0x7F; b[7] = only;
+	if (memcmp(b, &saved.x[KEEPG], 16)) { memcpy(&saved.x[KEEPG], b, 16); settings_dirty(); }
+}
+static void marks_kept(void)			// once after power-on
+{
+	static uint8_t done;
+	const uint8_t *b = &saved.x[KEEPG];
+	if (done) return;
+	done = 1;
+	if (b[3] != 0x7F || b[11] != 0x7F) return;
+	for (int i = 0; i < 4; i++) (void)tetra_mark((uint32_t)b[4 * i] | (uint32_t)b[4 * i + 1] << 8 | (uint32_t)b[4 * i + 2] << 16, 1);
+	(void)tetra_only(b[7] == 1);
+}
+
 int tetra_start(void)
 {
 	uint32_t size = 0;
 	if (mem) return 1;
-	mem_t *m = codec_lend(&size);
+	marks_kept();
+	stay_hz = 0;
+	work_t *m = codec_lend(&size);
 	if (size < sizeof *m) { codec_start(); return 0; }
 	memset(m, 0, sizeof *m);
 	want_hz = tuned_hz = tetra_bands[band].lo_hz;
@@ -209,10 +237,11 @@ void tetra_set_band(int b)
 	band = (uint8_t)(b < 0 || b >= (int)TETRA_BANDS ? 4 : b);
 	if (mem) (void)tetra_scan_set_band(&mem->scan, tetra_bands[band].lo_hz, tetra_bands[band].hi_hz);
 }
-void tetra_find(void) { if (mem) { hush(); tetra_scan_cells(&mem->scan, &mem->rx, millis()); retune(); } }
+void tetra_find(void) { if (mem) { stay_hz = 0; hush(); tetra_scan_cells(&mem->scan, &mem->rx, millis()); retune(); } }
 static void listen(uint32_t hz, int direct)
 {
 	if (!mem || !hz) return;
+	stay_hz = hz; stay_direct = (uint8_t)direct;
 	hush();
 	marks_set(&mem->rx);
 	tetra_scan_stop(&mem->scan);
@@ -222,6 +251,7 @@ static void listen(uint32_t hz, int direct)
 }
 void tetra_listen(uint32_t hz) { listen(hz, 0); }
 void tetra_direct(uint32_t hz) { listen(hz, 1); }
+int tetra_stays(uint32_t hz, int direct) { return mem && stay_hz == hz && stay_direct == (direct != 0); }
 void tetra_bursts(uint32_t *bursts, uint32_t *good, uint32_t *bad)
 {
 	int d = mem && mem->rx.direct;

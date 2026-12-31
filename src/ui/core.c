@@ -1040,6 +1040,7 @@ static void receiver_display_update(ui_receiver_display_t *seen)
 	if (radio_changed()) {
 		if (screen == S_HOME && !home_entry.frequency[0] && !home_entry.channel[0]) {
 			if (rv.level != seen->level || rv.rx != seen->rx) { home_meter(); home_info(); home_name(); }
+			if (rv.mode == RV_TETRA) home_tetra_refresh();
 			{ int rk = radio_roam_kept();	// (EA7JRS: roaming keeps the TG: the label changes)
 			  if (rv.mode == 1 && (rv.src != seen->src || rv.tg != seen->tg || rv.rx != seen->rx || dmr_call.seq != seen->dmr_call_seq || rk != seen->roaming)) { seen->dmr_call_seq = dmr_call.seq; seen->roaming = rk; home_side_b(); } }
 			if (strcmp(rv.name, seen->name) || rv.hz != seen->hz || rv.scan != seen->scan || rv.dual != seen->dual || rv.mode != seen->mode) {

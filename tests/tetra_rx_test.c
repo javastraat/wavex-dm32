@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// From DM32-NK (Copyright (c) 2026 M17Forge contributors)
 // The TETRA receiver's view and its list of groups (src/tetra/tetra_rx.c); the parts below have tests of their own
 #include <stdio.h>
 #include <string.h>

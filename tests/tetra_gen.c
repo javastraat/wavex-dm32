@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 PD2EMC
 // A made-up TETRA cell as the 32 kHz tap gives it, for the simulator (SIM_TETRA in sim/sim_hw.c). The bursts are built
 // as in tetra_test.c (Copyright (c) 2026 M17Forge contributors, EA1NK); no real network is in here.
 //   tetra_gen file mcc mnc colour area carrier(25 kHz steps) offset(0..3) encryption(0/1) hiss(kHz) [s|c|e|m [group talker]]

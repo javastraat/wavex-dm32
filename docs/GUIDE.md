@@ -413,9 +413,16 @@ Encrypted calls are shown and stay silent: nobody can hear them without the key.
 - *A network* on the card: this frequency belongs to a network; <kbd>0</kbd> listens to it
 - the details (<kbd>*</kbd>) count the bursts and blocks received, for a weak signal
 
-**Sound.** Clear calls need the speech tables of the TETRA standard. They belong to ETSI and may not be passed on, so no WaveX download has them: the page then says *no sound* and only shows the calls. You can add them for your own radio: download [EN 300 395-2](https://www.etsi.org/deliver/etsi_en/300300_300399/30039502/01.03.03_60/en_30039502v010303p0.zip) from ETSI, build WaveX, and run `make tetra-voice ETSI=<the zip>`. Don't share that firmware.
+**Sound.** Clear calls need the speech tables of the TETRA standard. They belong to ETSI and may not be passed on, so no WaveX download has them: the page then says *no sound* and only shows the calls. You can add them for your own radio: download [EN 300 395-2](https://www.etsi.org/deliver/etsi_en/300300_300399/30039502/01.03.03_60/en_30039502v010303p0.zip) from ETSI (free) and pick that zip in step 1 of the one-file installer, under your Baofeng file. The installer checks it and puts the tables into the firmware on your own computer; nothing is sent anywhere. Do it again at every update. If you build WaveX yourself, `make tetra-voice ETSI=<the zip>` makes an installer with the tables in it. Don't share that installer or its firmware.
 
-It only receives: PTT, beacons and digital voice are off while it is open.
+**TETRA channels.** <kbd>P1</kbd> on the calls page saves what you listen to, a network or direct mode, as a channel: give it a name, pick one of your zones or the new zone *TETRA*, and <kbd>Back</kbd> saves it. In the channel editor *TETRA (RX)* is also a mode. Turn to the channel and TETRA starts by itself, a third of a second after you stop there. The home screen shows the network or *direct mode*, the talkgroup and who talks, and clear calls play. Open TETRA there for the talkgroups, marks and messages of that channel; the marks count for all channels.
+
+- like a TETRA radio it goes to a stronger mast of the same network by itself, and follows a call to another frequency: the lower card then says which frequency it is on
+- it is receive only: PTT is refused, and beacons wait until you are on another channel
+- scans, dual watch and the priority channel leave TETRA channels alone
+- the Channel Manager on the PC calls the mode *Other (9)* and keeps the channel as it is. A WaveX without TETRA sees a receive-only FM channel; don't edit it there
+
+It only receives: PTT, beacons and digital voice are off while TETRA is open.
 
 ### SCOPE
 

@@ -59,7 +59,7 @@ char *put_tone(char *p, uint16_t t)
 	p = put_u(p, t / 10, 1, ' '); *p++ = '.'; return put_u(p, t % 10, 1, ' ');
 }
 
-const char *mode_name(int m) { static const char *n[] = { "FM", "DMR", "P25", "NXDN", "NXDN96", "dPMR", "YSF", "M17", "D-STAR", "SSB", "AM" }; return n[m >= 0 && m < 11 ? m : 0]; }
+const char *mode_name(int m) { static const char *n[] = { "FM", "DMR", "P25", "NXDN", "NXDN96", "dPMR", "YSF", "M17", "D-STAR", "SSB", "AM", "TETRA" }; return n[m >= 0 && m < 12 ? m : 0]; }
 
 const char *const unit_dist[3] = { " km", " nm", " mi" };
 int ui_units(void)		// 0 metric, 1 nautical, 2 imperial
@@ -82,7 +82,7 @@ uint32_t miles10(int32_t la, int32_t lo)	// APRS+: on the great circle (geo.h), 
 
 int call_is(const char *st, const char *src) { int n = 0; while (st[n] && st[n] == src[n]) n++; return !st[n] && (!src[n] || src[n] == ' '); }	// EA7JRS: a list call and a YSF one (padded)
 int iddb_has(uint32_t id) { char c[8], n[16]; return iddb_count() && iddb_find(id, c, n); }
-// A talker alias is mostly the callsign, then the name ("N0CALL Joe", "PD2EMC - Einstein", "DL1ABC/P,Hans"). Its first
+// A talker alias is mostly the callsign, then the name ("N0CALL Joe", "N0CALL - Joe", "DL1ABC/P,Hans"). Its first
 // word is taken as a callsign when it looks like one: 3 to 7 letters and digits, a digit among the first four and a
 // letter after it (N0CALL, 2E0ABC, 3DA0XX; not MOBILE2, BOB123, TG91), with a /P or a PA/ prefix allowed round it.
 // The callsign goes to call (upper case), *name to the rest without the separators. 0: not a callsign (free text).

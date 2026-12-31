@@ -79,7 +79,7 @@ tnccd: | build
 	gcc -O2 -Wall -Wextra -Isrc -o build/tnc_cd_test tests/tnc_cd_test.c src/afsk.c src/ax25.c src/fx25.c src/il2p.c
 
 # TETRA with sound, for your own radio only: ETSI's speech tables, from the zip you download there (docs/GUIDE.md, TETRA),
-# into a copy of the image, and its installer. ETSI's tables may not be passed on: don't share these files, or commit them
+# into a copy of the image, and its installer. (Any installer page can also add them itself, from the same zip.) ETSI's tables may not be passed on: don't share these files, or commit them
 ETSI_ZIP = $(patsubst ~/%,$(HOME)/%,$(ETSI))
 tetra-voice: build/wavex-dm32.bin
 	@test -n "$(ETSI)" || { echo "make tetra-voice ETSI=<the zip from ETSI>"; exit 1; }
@@ -97,7 +97,9 @@ test: sim
 	for t in tetra_test tetra_rx_test tetra_scan_test tetra_voice_test tetra_dmo_test tetra_sds_test; do gcc -O2 -Wall -Wextra -Isrc -Itests -o build/$$t tests/$$t.c $(TETRA) -lm && ./build/$$t || exit 1; done
 	gcc -O2 -Wall -Wextra -o build/tetra_gen tests/tetra_gen.c -lm
 	python3 tools/tetra_tables.py --self-test
+	if command -v node >/dev/null; then node tests/tetra_web.mjs; fi
 	sh tests/tetra_ui_test.sh
+	sh tests/tetra_chan_test.sh
 	gcc -O2 -Wall -Wextra -Isrc -o build/waypts_test tests/waypts_test.c src/waypts.c
 	./build/waypts_test
 	gcc -O2 -Wall -Wextra -Isrc -o build/msgkeep_test tests/msgkeep_test.c src/msgkeep.c src/inbox.c

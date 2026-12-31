@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: MIT
+// Copyright (c) 2026 The RadioFoundry Authors (the license and their names: LICENSE-MIT)
 // TETRA symbols from an FM discriminator (tetra_fm.h). Integer only: 2^32 is a turn of phase, and wraps as one
 #include <stddef.h>
 #include <string.h>

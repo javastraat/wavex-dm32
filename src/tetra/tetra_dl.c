@@ -1,5 +1,6 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 EA1NK (the Reed-Muller (30,14) decoder by syndrome, and its test)
+// Changed for WaveX, 2026-12-31 (PD2EMC): SYSINFO is also read from a sync burst's second half
 // TETRA trunked downlink (tetra_dl.h). Bits are kept packed, most significant first. Clauses are EN 300 392-2's
 #include <stddef.h>
 #include <string.h>

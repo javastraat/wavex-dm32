@@ -1,12 +1,16 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 PD2EMC
 // TETRA (Digital list): the networks on the air. A band is measured, its strong carriers are tried, and every cell
 // found is listed: frequency, network (country and network code), level, and whether it has encryption. OK stays on
 // one and shows its calls: the talkgroup, who talks, and the talkgroups heard, which can be marked to hear only those.
 // * there: the cell in detail, and * again: the text and status messages heard. Digits type a frequency; # after them, or 0 on the calls, is direct mode: radios that
-// talk to each other without a network, on the same page. It opens on the last cell heard. Receive only; encrypted calls
+// talk to each other without a network, on the same page. P1 on the calls saves it as a channel. It opens on the last
+// cell heard, or on the TETRA channel the radio is on. Receive only; encrypted calls
 // stay silent, and clear ones play when the speech tables are in the image (tetra_radio.h)
 #include "support_tools.h"
 #include "board.h"
+#include "channel_views.h"
+#include "chmode.h"
 #include "chrome.h"
 #include "draw.h"
 #include "fonts.h"
@@ -57,28 +61,6 @@ static void keep(uint32_t hz)			// hz 0: only the band
 	if (!hz) hz = kept_hz();
 	memcpy(b + 4, &hz, 4);
 	if (memcmp(b, &saved.x[KEEP], 8)) { memcpy(&saved.x[KEEP], b, 8); settings_dirty(); }
-}
-// The first four marked talkgroups and "only the marked ones" are kept too, in the 16 bytes of the first two points:
-// x[230 + 0, 4, 8, 12] 3 bytes each, x[237] the choice, x[233] and x[241] 0x7F
-#define KEEPG 230
-static void keep_groups(void)
-{
-	uint8_t b[16] = { 0 };
-	uint32_t ssi[4] = { 0 };
-	(void)tetra_marks(ssi, 4);
-	for (int i = 0; i < 4; i++) for (int k = 0; k < 3; k++) b[4 * i + k] = (uint8_t)(ssi[i] >> (8 * k));
-	b[3] = b[11] = 0x7F; b[7] = (uint8_t)tetra_only(-1);
-	if (memcmp(b, &saved.x[KEEPG], 16)) { memcpy(&saved.x[KEEPG], b, 16); settings_dirty(); }
-}
-static void kept_groups(void)			// once after power-on
-{
-	static uint8_t done;
-	const uint8_t *b = &saved.x[KEEPG];
-	if (done) return;
-	done = 1;
-	if (b[3] != 0x7F || b[11] != 0x7F) return;
-	for (int i = 0; i < 4; i++) (void)tetra_mark((uint32_t)b[4 * i] | (uint32_t)b[4 * i + 1] << 8 | (uint32_t)b[4 * i + 2] << 16, 1);
-	(void)tetra_only(b[7] == 1);
 }
 static uint32_t group;				// the talkgroup selected on the calls page
 static int8_t gtop, gsel, groups_n;
@@ -243,7 +225,7 @@ static void calls_foot(void)			// the keys, or that a message came
 	if (n == news) return;
 	news = (int8_t)n;
 	p = put_u(t, (uint32_t)n, 1, ' '); put_s(p, n == 1 ? " new message:  * twice" : " new messages:  * twice");
-	const char *s = n ? t : "OK: mark   #: all or marked   *: details";
+	const char *s = n ? t : "OK: mark   #: all   *: more   P1: save";
 	gfx_text_box(&f_tiny, 0, 283, SAFE_W, 15, (SAFE_W - gfx_text_w(&f_tiny, s)) / 2, 0, s, n ? C_GREEN : C_DIM, C_BG);
 }
 static char *put_ssi(char *p, uint32_t ssi, const char *none) { return ssi == 0xFFFFFFu ? put_s(p, "all") : ssi ? put_u(p, ssi, 1, ' ') : put_s(p, none); }
@@ -427,7 +409,6 @@ void tetra_open(void)			// (the screen is drawn by the caller)
 {
 	uint32_t hz = kept_hz();
 	detail = typing = 0; since = 0; sel = top = 0; chosen = 0; group = 0; gtop = 0;
-	kept_groups();
 	if (kept()) tetra_set_band(saved.x[KEEP] - 1);
 	else {					// nothing kept yet: the band the channel is in, but not 70 cm (a DMR channel)
 		uint32_t at = radio_tetra_vfo();
@@ -436,8 +417,14 @@ void tetra_open(void)			// (the screen is drawn by the caller)
 			if (order[i] != 10 && at >= b->lo_hz && at < b->hi_hz) { tetra_set_band(order[i]); break; }
 		}
 	}
+	int d;
 	failed = !radio_tetra(1);
 	if (failed) return;
+	if (radio_tetra_channel(&hz, &d)) {	// on a TETRA channel: that one, going on as it was
+		if (!tetra_stays(hz, d)) { if (d) tetra_direct(hz); else tetra_listen(hz); }
+		detail = CALLS;
+		return;
+	}
 	if (direct_kept() & 0x8000u && direct_hz()) { tetra_direct(direct_hz()); detail = CALLS; }
 	else if (hz) { tetra_listen(hz); detail = CALLS; }
 	else tetra_find();
@@ -469,21 +456,32 @@ static void typing_key(int k)
 	}
 	typing_draw(0);
 }
+static void save_channel(void)		// what it listens to, in the channel editor: name and zone, then Back saves
+{
+	chan_t c;
+	tetra_view_t v; tetra_view(&v);
+	memset(&c, 0, sizeof c);
+	c.rx = v.hz; c.digital = CHM_TETRA; c.cc = 1; c.ts = 1; c.group = 1;
+	chm_set_tetra_direct(&c, v.direct);
+	if (v.cell && !v.direct) put_net(c.name, v.mcc, v.mnc); else put_freq(put_s(c.name, v.direct ? "Direct " : "TETRA "), v.hz, 3);
+	ched_new_tetra(&c);
+}
 static void calls_key(int k)
 {
 	tetra_heard_t g;
+	if (k == K_P1) { save_channel(); return; }
 	if ((k == K_UP || k == K_DOWN) && groups_n) {
 		if (tetra_group((gsel + (k == K_DOWN ? 1 : groups_n - 1)) % groups_n, &g)) group = g.ssi;
 	}
 	else if (k == K_OK && tetra_group(gsel, &g)) {
 		group = g.ssi;
 		if (!tetra_mark(g.ssi, !g.mark)) { ui_toast("16 talkgroups are marked:\nunmark one first"); return; }
-		keep_groups();
+		tetra_marks_keep();
 	}
 	else if (k == K_HASH) {
 		if (!tetra_marks(0, 0)) { ui_toast("Mark a talkgroup first\n(OK in the list)"); return; }
 		(void)tetra_only(!tetra_only(-1));
-		keep_groups();
+		tetra_marks_keep();
 	}
 	else return;
 	call_draw(); groups_draw();

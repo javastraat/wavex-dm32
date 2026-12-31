@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 M17Forge contributors
 // Copyright (c) 2026 EA1NK (the search every 12.5 kHz, for carriers off the 25 kHz raster, and its test)
+// Changed for WaveX, 2026-12-31 (PD2EMC): the 430-440 MHz band, and whether a cell gave its SYSINFO
 // Searches and scans with the TETRA receiver, as portapack-tetra's (docs/spec/tetra.md "Searching"). For networks: the
 // cells used before, then the level of every channel of a band, and the strong ones tried, the strongest first. It stays
 // on the first cell, which the receiver then follows to its neighbors, or lists them all. For direct mode: a list of

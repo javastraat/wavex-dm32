@@ -1,4 +1,6 @@
 #!/bin/sh
+# SPDX-License-Identifier: GPL-3.0-or-later
+# Copyright (C) 2026 PD2EMC
 # TETRA receive from the tap to the screen's data: three made-up cells on a band (tests/tetra_gen.c), a carrier that is
 # no TETRA, what a cell says, its calls (clear, encrypted, marked talkgroups, no speech tables), direct mode, messages, nothing transmitted while it is open, and the receiver back afterwards
 set -u

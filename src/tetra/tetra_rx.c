@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Changed for WaveX, 2026-12-31 (PD2EMC): counts the signaling and the short data received
 // The TETRA receiver as one piece (tetra_rx.h)
 #include <stddef.h>
 #include <string.h>

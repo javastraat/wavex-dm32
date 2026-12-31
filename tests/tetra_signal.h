@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// From DM32-NK (Copyright (c) 2026 M17Forge contributors)
 // TETRA signals for the host tests (tetraTest, tetraDmoTest): channel coding, and pi/4-DQPSK (root raised cosine 0.35) as
 // an FM discriminator's 32 kHz samples
 #ifndef TETRA_SIGNAL_H

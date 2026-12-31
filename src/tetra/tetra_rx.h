@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Changed for WaveX, 2026-12-31 (PD2EMC): counts the signaling and the short data received
 // The TETRA receiver as one piece, for a network (trunked) or a direct mode channel: samples in, a picture of the system out for the screen, and the list of groups heard
 // with the marks the filter uses. One task; the owner copies the view for another one
 #ifndef TETRA_RX_H

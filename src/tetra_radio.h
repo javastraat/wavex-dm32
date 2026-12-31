@@ -1,4 +1,5 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
+// Copyright (C) 2026 PD2EMC
 // WaveX DM-32: TETRA receive: the cells of a band, or one cell with its calls. A clear call plays when ETSI's speech
 // tables are in the image (tools/tetra_tables.py; never in the repository or a published image). The decoder is src/tetra/ (M17Forge
 // contributors, EA1NK, lyra XE1POC: see src/tetra/THIRD_PARTY). It runs in the voice codec's memory, so there is no
@@ -9,6 +10,7 @@
 
 int radio_tetra(int on);		// radio.c: the receiver to TETRA and back; 0 if it can't
 uint32_t radio_tetra_vfo(void);		// radio.c: the channel's or VFO's receive frequency
+int radio_tetra_channel(uint32_t *hz, int *direct);	// radio.c: 1 on a TETRA channel (chmode.h): it runs without the app too
 
 int tetra_start(void);			// (radio_tetra's: the memory, the RF chip and the tap)
 void tetra_stop(void);
@@ -19,6 +21,7 @@ void tetra_set_band(int band);
 void tetra_find(void);			// list the cells of the band
 void tetra_listen(uint32_t hz);		// stay on a network's carrier
 void tetra_direct(uint32_t hz);		// stay on a direct mode channel: radios that talk without a network
+int tetra_stays(uint32_t hz, int direct);	// already told to stay there
 void tetra_bursts(uint32_t *bursts, uint32_t *good, uint32_t *bad);	// direct mode: transmissions seen, blocks right and wrong
 int tetra_found(int i, tetra_scan_cell_t *c);	// the cells listed, the strongest first; 0 past the end
 int tetra_view(tetra_view_t *v);	// 0: not running
@@ -31,6 +34,7 @@ uint32_t tetra_heard(void);		// speech frames decoded since the start (30 ms eac
 int tetra_group(int i, tetra_heard_t *g);
 int tetra_mark(uint32_t ssi, int on);	// 0: no room for another
 int tetra_marks(uint32_t *ssi, int max);	// how many there are, up to max of them in ssi
+void tetra_marks_keep(void);		// the first four and the choice below, over power-off
 int tetra_only(int on);			// 1 hear only the marked ones, 0 all, -1 just ask; returns how it is now
 // The sound test: a tone of 1 kHz through the speaker while the tap runs; 0 if a call is playing. Then the samples a
 // second the speaker took: 8000 when its clock isn't changed by the tap's

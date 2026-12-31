@@ -7,13 +7,13 @@ sim=${SIM:-build/sim}; fails=0; n=0
 run() { SIM_FLASH=/nonexistent $sim "ta:$1" /tmp/alias_test.rgb565 2>/dev/null | tr -d '\n'; }
 check() { n=$((n+1)); got=$(run "$2"); if [ "$got" = "$3" ]; then echo "ok   $1"; else echo "FAIL $1: got $got, want $3"; fails=$((fails+1)); fi; }
 check "callsign and name" "N0CALL_Joe" "N0CALL=Joe|"
-check "a dash between them" "PD2EMC_-_Einstein" "PD2EMC=Einstein|"
+check "a dash between them" "N0CALL_-_Joe" "N0CALL=Joe|"
 check "/P and a comma" "DL1ABC/P,Hans" "DL1ABC/P=Hans|"
 check "a country prefix in front" "PA/DL1ABC_Hans" "PA/DL1ABC=Hans|"
 check "a callsign alone" "2E0ABC" "2E0ABC=|"
 check "a digit first" "3DA0XX_Sipho" "3DA0XX=Sipho|"
-check "lower case: the callsign in capitals" "pd2emc_einstein" "PD2EMC=einstein|"
-check "an APRS-style SSID is no name" "PD2EMC-9_Einstein" "PD2EMC=Einstein|"
+check "lower case: the callsign in capitals" "n0call_joe" "N0CALL=joe|"
+check "an APRS-style SSID is no name" "N0CALL-9_Joe" "N0CALL=Joe|"
 check "spaces in front, a colon" "__K1ABC:Bob" "K1ABC=Bob|"
 check "a name of two words" "VK2ABC_John_Smith" "VK2ABC=John Smith|"
 check "three characters" "N0C" "N0C=|"

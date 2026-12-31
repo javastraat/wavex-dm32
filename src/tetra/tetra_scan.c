@@ -1,6 +1,7 @@
 // SPDX-License-Identifier: GPL-3.0-or-later
 // Copyright (c) 2026 M17Forge contributors
 // Copyright (c) 2026 EA1NK (the 380-385 and 380-390 MHz bands)
+// Changed for WaveX, 2026-12-31 (PD2EMC): the 430-440 MHz band, and whether a cell gave its SYSINFO
 // Searches and scans with the TETRA receiver (tetra_scan.h)
 #include <string.h>
 #include "tetra_scan.h"
