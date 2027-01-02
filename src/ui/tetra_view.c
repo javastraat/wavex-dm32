@@ -4,11 +4,13 @@
 // found is listed: frequency, network (country and network code), level, and whether it has encryption. OK stays on
 // one and shows its calls: the talkgroup, who talks, and the talkgroups heard, which can be marked to hear only those.
 // * there: the cell in detail, and * again: the text and status messages heard. Digits type a frequency; # after them, or 0 on the calls, is direct mode: radios that
-// talk to each other without a network, on the same page. P1 on the calls saves it as a channel. It opens on the last
+// talk to each other without a network, on the same page. P1 on the calls saves it as a channel, and on the list every
+// cell found at once, in a zone for each band. It opens on the last
 // cell heard, or on the TETRA channel the radio is on. Receive only; encrypted calls
 // stay silent, and clear ones play when the speech tables are in the image (tetra_radio.h)
 #include "support_tools.h"
 #include "board.h"
+#include "chans.h"
 #include "channel_views.h"
 #include "chmode.h"
 #include "chrome.h"
@@ -40,6 +42,7 @@
 
 enum { LIST, CALLS, DETAIL, MSGS };
 static uint8_t detail, failed, typing;	// detail: the page
+static uint8_t ask;			// on the list: P1's question is up
 static char typed[10];
 static uint32_t chosen;			// listened to since OK, a typed frequency or 0; 0: kept already
 // The bands in the order # goes through them (tetra_bands[] has halves of some too)
@@ -362,6 +365,25 @@ static void typing_draw(int full)
 	t[n] = 0;
 	centre(&f_big, 108, 34, t, C_TEXT, C_CARD);
 }
+static int clear_cells(void)		// those without encryption
+{
+	tetra_scan_cell_t c; int n = 0;
+	for (int i = 0; tetra_found(i, &c); i++) n += c.sysinfo && !c.air_enc;
+	return n;
+}
+static void list_keys(void)		// the two lines under the list: the keys, or P1's question
+{
+	char t[48], *p;
+	if (ask) {
+		p = put_s(t, "Save "); p = put_u(p, (uint32_t)shown_n, 1, ' '); put_s(p, shown_n == 1 ? " cell as a channel?" : " cells as channels?");
+		centre(&f_tiny, 281, 13, t, C_ORANGE, C_BG);
+		p = put_s(t, "OK: all   #: "); p = put_u(p, (uint32_t)clear_cells(), 1, ' '); put_s(p, " clear   Back: no");
+		centre(&f_tiny, 294, 13, t, C_ORANGE, C_BG);
+		return;
+	}
+	centre(&f_tiny, 281, 13, "*: again   #: band   0: this channel", C_DIM, C_BG);
+	centre(&f_tiny, 294, 13, "P1: save all   Or type a frequency", C_DIM, C_BG);
+}
 static void page_draw(void)
 {
 	char t[32], *p;
@@ -393,22 +415,21 @@ static void page_draw(void)
 	}
 	p = put_s(t, "TETRA "); put_band(p);
 	app_title(t);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 281, "*: again   #: band   0: this channel", C_DIM, C_BG);
-	gfx_text_c(&f_tiny, SAFE_W / 2, 294, "Or type a frequency", C_DIM, C_BG);
 	rows_draw();
+	list_keys();
 	list_head();
 }
 
 void tetra_draw(void) { page_draw(); }
 
-static void find(void) { detail = typing = 0; chosen = 0; sel = top = 0; tetra_find(); page_draw(); }
+static void find(void) { detail = typing = ask = 0; chosen = 0; sel = top = 0; tetra_find(); page_draw(); }
 static void calls_page(void) { detail = CALLS; typing = 0; group = 0; gtop = 0; page_draw(); }
 static void listen(uint32_t hz) { tetra_listen(hz); chosen = hz; keep_direct(0); calls_page(); }
 static void listen_direct(uint32_t hz) { tetra_direct(hz); chosen = 0; keep_direct(hz); calls_page(); }
 void tetra_open(void)			// (the screen is drawn by the caller)
 {
 	uint32_t hz = kept_hz();
-	detail = typing = 0; since = 0; sel = top = 0; chosen = 0; group = 0; gtop = 0;
+	detail = typing = ask = 0; since = 0; sel = top = 0; chosen = 0; group = 0; gtop = 0;
 	if (kept()) tetra_set_band(saved.x[KEEP] - 1);
 	else {					// nothing kept yet: the band the channel is in, but not 70 cm (a DMR channel)
 		uint32_t at = radio_tetra_vfo();
@@ -438,6 +459,7 @@ int tetra_back(void)				// 1: a digit less, from the details to the calls, or fr
 		if (n > 1) { typed[n - 1] = 0; typing_draw(0); } else { typing = 0; page_draw(); }
 		return 1;
 	}
+	if (ask) { ask = 0; list_keys(); return 1; }
 	if (!detail) return 0;
 	detail = detail == CALLS ? LIST : CALLS; page_draw();
 	return 1;
@@ -466,6 +488,78 @@ static void save_channel(void)		// what it listens to, in the channel editor: na
 	if (v.cell && !v.direct) put_net(c.name, v.mcc, v.mnc); else put_freq(put_s(c.name, v.direct ? "Direct " : "TETRA "), v.hz, 3);
 	ched_new_tetra(&c);
 }
+// Every cell of the list as a channel (P1 there): each in the zone of its band, "6359 421.2125" (network code without the
+// country, frequency: 14 letters at most). Those already in one of your zones are left out
+static uint8_t pick[TETRA_SCAN_FOUND];		// the cells of one zone
+static const chan_t *pick_get(int i)
+{
+	static chan_t c;
+	tetra_scan_cell_t s;
+	char t[24], *p;
+	if (!tetra_found(pick[i], &s)) return 0;
+	memset(&c, 0, sizeof c);
+	c.rx = s.hz; c.digital = CHM_TETRA; c.cc = 1; c.ts = 1; c.group = 1;
+	chm_set_tetra_direct(&c, 0);
+	p = put_u(t, s.mnc, 1, ' '); *p++ = ' '; put_freq(p, s.hz, 4);
+	t[14] = 0; strcpy(c.name, t);
+	return &c;
+}
+static uint32_t cells_there(void)		// the cells that are a channel already, a bit each
+{
+	uint32_t is = 0;
+	tetra_scan_cell_t s;
+	for (int z = 0; z < chans_zones(); z++)
+		for (int i = 0, n = chans_zone_len(z); i < n; i++) {
+			const chan_t *c = chans_get(z, i);
+			if (c->digital != CHM_TETRA || chm_tetra_direct(c)) continue;
+			for (int k = 0; tetra_found(k, &s); k++) if (s.hz == c->rx) is |= 1u << k;
+		}
+	return is;
+}
+_Static_assert(TETRA_SCAN_FOUND <= 32, "a bit for each cell");
+static void save_cells(int clear)		// clear: only those without encryption
+{
+	tetra_scan_cell_t s;
+	char t[64], nm[20], zn[20], *p;
+	uint32_t left = 0, there = cells_there();
+	int had = 0, saved_n = 0, zones = 0, ok = 1;
+	for (int k = 0; tetra_found(k, &s); k++) {
+		if (clear && (!s.sysinfo || s.air_enc)) continue;
+		if (there & 1u << k) had++; else left |= 1u << k;
+	}
+	while (left && ok) {			// a zone at a time: that of the first cell left
+		int n = 0, done, z;
+		nm[0] = 0;
+		for (int k = 0; tetra_found(k, &s); k++) {
+			if (!(left & 1u << k)) continue;
+			tetra_zone_name(zn, s.hz);
+			if (!nm[0]) strcpy(nm, zn);
+			if (!strcmp(nm, zn)) { pick[n++] = (uint8_t)k; left &= ~(1u << k); }
+		}
+		if (!n) break;
+		tetra_found(pick[0], &s);
+		if ((z = tetra_zone(s.hz)) < 0) z = radio_new_zone(nm);
+		if (z < 0) { ok = 0; break; }
+		done = chans_append(z, pick_get, n);	// at once, when the zone is the last one; else one by one
+		while (done < n && chans_add(z, -1, pick_get(done))) done++;
+		saved_n += done; zones++;
+		ok = done == n;
+	}
+	if (!ok) { p = put_s(t, "Only "); p = put_u(p, (uint32_t)saved_n, 1, ' '); put_s(p, " saved:\nno more room"); }
+	else if (!saved_n) put_s(t, had ? "All saved already" : "No clear cells");
+	else {
+		p = put_u(t, (uint32_t)saved_n, 1, ' '); p = put_s(p, " saved");
+		if (had) { p = put_s(p, ", "); p = put_u(p, (uint32_t)had, 1, ' '); p = put_s(p, " there already"); }
+		p = put_s(p, "\n"); put_s(p, zones == 1 ? nm : "in the TETRA zones");
+	}
+	ui_toast(t);
+}
+static void ask_key(int k)			// (P1 itself does nothing: held, it repeats)
+{
+	if (k == K_P1) return;
+	ask = 0; list_keys();
+	if (k == K_OK || k == K_HASH) save_cells(k == K_HASH);
+}
 static void calls_key(int k)
 {
 	tetra_heard_t g;
@@ -491,6 +585,7 @@ void tetra_key(int k)
 	tetra_scan_cell_t c;
 	if (failed) return;
 	if (typing) { typing_key(k); return; }
+	if (ask) { ask_key(k); return; }
 	if (k >= K_1 && k <= K_9) { typed[0] = (char)('0' + k - K_0); typed[1] = 0; typing = 1; page_draw(); return; }
 	if (k == K_0 && detail) {		// direct mode and back, each on its own last frequency
 		tetra_view_t v; tetra_view(&v);
@@ -518,6 +613,13 @@ void tetra_key(int k)
 		return;
 	}
 	if (detail) { calls_key(k); return; }
+	if (k == K_P1) {
+		tetra_view_t v; tetra_view(&v);
+		if (v.scan == TETRA_SCAN_LEVELS || v.scan == TETRA_SCAN_TRYING) ui_toast("Still searching:\nP1 when it is done");
+		else if (!shown_n) ui_toast("No cells to save");
+		else { ask = 1; list_keys(); }
+		return;
+	}
 	if ((k == K_UP || k == K_DOWN) && shown_n) {
 		sel = (int8_t)((sel + (k == K_DOWN ? 1 : shown_n - 1)) % shown_n);
 		rows_draw();
