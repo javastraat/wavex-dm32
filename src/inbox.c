@@ -44,7 +44,7 @@ void inbox_del(int type, const char *from, const char *text, int hour, int minut
 	}
 	if (at >= 0) del(at);
 }
-void inbox_clear(int type) { for (int i = ninbox - 1; i >= 0; i--) if (inbox[i].type == type) del(i); }
+void inbox_clear_type(int type) { for (int i = ninbox - 1; i >= 0; i--) if (inbox[i].type == type) del(i); }
 int inbox_unread(void) { int n = 0; for (int i = 0; i < ninbox; i++) n += inbox[i].unread; return n; }
 void inbox_read(int i) { if (i >= 0 && i < ninbox) inbox[i].unread = 0; }
 const char *inbox_type_name(int type)

@@ -10,7 +10,7 @@
 #include "inbox.h"
 extern void inbox_add(int type, const char *from, const char *text) __attribute__((weak));
 extern void inbox_del(int type, const char *from, const char *text, int hour, int minute) __attribute__((weak));
-extern void inbox_clear(int type) __attribute__((weak));
+extern void inbox_clear_type(int type) __attribute__((weak));
 #include "ui.h"
 #include "mini.h"
 
@@ -101,7 +101,7 @@ void pager_del(int i)
 void pager_clear(void)
 {
 	npages = 0;
-	if (inbox_clear) { inbox_clear(IN_POCSAG); inbox_clear(IN_FLEX); }
+	if (inbox_clear_type) { inbox_clear_type(IN_POCSAG); inbox_clear_type(IN_FLEX); }
 }
 static void rtrim(char *s) { int n = (int)strlen(s); while (n > 0 && s[n - 1] == ' ') s[--n] = 0; }
 static uint32_t rev(uint32_t v, int n) { uint32_t r = 0; for (int i = 0; i < n; i++) if (v >> i & 1) r |= 1u << (n - 1 - i); return r; }

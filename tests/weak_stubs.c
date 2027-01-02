@@ -7,5 +7,5 @@
 
 __attribute__((weak)) void inbox_add(int type, const char *from, const char *text) { (void)type; (void)from; (void)text; }	// aprs.c, dstar.c, dmr.c, pocsag.c, wxtext.c (src/inbox.c)
 __attribute__((weak)) void inbox_del(int type, const char *from, const char *text, int hour, int minute) { (void)type; (void)from; (void)text; (void)hour; (void)minute; }	// pocsag.c
-__attribute__((weak)) void inbox_clear(int type) { (void)type; }	// pocsag.c
+__attribute__((weak)) void inbox_clear_type(int type) { (void)type; }	// pocsag.c
 __attribute__((weak)) int (*voice_gate)(void);	// voice.h: NULL = every call plays (src/radio.c)

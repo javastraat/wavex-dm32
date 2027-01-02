@@ -38,7 +38,7 @@ int main(void)
 	check("another text or sender: nothing", ninbox == 3);
 	inbox_del(IN_FLEX, "42", "a page of more than fifty-three characters, which the inbox cuts short", 9, 31);
 	check("a long one, a minute off: found", ninbox == 2 && inbox[0].type == IN_POCSAG);
-	inbox_clear(IN_POCSAG);
+	inbox_clear_type(IN_POCSAG);
 	check("all of a type: the others stay", ninbox == 1 && inbox[0].type == IN_DMR);
 	check("type names", !strcmp(inbox_type_name(IN_FLEX), "FLEX") && !strcmp(inbox_type_name(IN_WAVEX), "WaveX"));
 	printf("inbox_test: %s\n", fails ? "FAILED" : "all passed");
