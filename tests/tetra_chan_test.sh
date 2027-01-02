@@ -2,8 +2,9 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
 # Copyright (C) 2026 PD2EMC
 # TETRA channels (record mode 9): the receiver goes to TETRA by itself on one and back on the next, the home screen's
-# mode, receive only, left out of scans and dual watch, the app on top of one, saved from the app, and the record.
-# "chan:9,<Hz>[,1]" puts one in the first zone (1: direct mode); "rec" prints the channel in use as stored
+# mode, receive only, left out of scans and dual watch, the app on top of one, saved from the app (one, or every cell of a
+# search, a zone for each band), and the record.
+# "chan:9,<Hz>[,1]" puts one in the first zone (1: direct mode); "rec" prints the channel in use as stored, "zones" your zones
 set -u
 sim=${SIM:-build/sim}; gen=${GEN:-build/tetra_gen}
 tmp=$(mktemp -d "${TMPDIR:-/tmp}/tetrach.XXXXXX") || exit 1
@@ -57,5 +58,32 @@ check 'moved to the main carrier, the channel stays' "$(run 'st:3,424700000,-80 
 # what else takes the speaker or the receiver
 check 'FM radio on: silent, off: TETRA again' "$(run 'sel:0,1 t:3000 open:211 t:300 ok t:1000 tetra ok t:3500 tcall')" "off|$HEARS|"
 check 'the band scope, and back' "$(run 'sel:0,1 t:3000 open:201 t:1000 tetra back t:200 back t:3500 tcall')" "off|$HEARS|"
+# P1 on the list: every cell found, in a zone for each band. A cell's main carrier can be in another band (428 MHz says 419.6)
+"$gen" "$tmp/a" 901 9999 17 4242 904 3 1 0.5 && "$gen" "$tmp/b" 901 1234 5 77 995 3 0 0.5 && "$gen" "$tmp/c" 901 16383 1 100 784 0 0 0.5 || exit 1
+export SIM_TETRA="422612500=$tmp/a,424887500=$tmp/b,428000000=$tmp/c"
+LIST='vfo:422612500 st:0,422612500,-71 st:1,424887500,-88 st:2,428000000,-97 open:252'
+list() { run "$LIST ${3:-} t:75000 $1" '' "${2:-open:-1}"; }
+ALL='TETRA 420-430: 9999 422.6125, 1234 424.8875; TETRA 410-420: 16383 419.6000|'
+check 'all of them, each in the zone of its band' "$(list 'p1 ok zones')" "$ALL"
+check 'again: nothing twice' "$(list 'p1 ok t:3000 p1 ok zones')" "$ALL"
+check 'only the clear ones, then the rest into a zone that is not the last' "$(list 'p1 # zones t:3000 p1 ok zones')" \
+ 'TETRA 420-430: 1234 424.8875; TETRA 410-420: 16383 419.6000|TETRA 420-430: 1234 424.8875, 9999 422.6125; TETRA 410-420: 16383 419.6000|'
+check 'one that is in another zone of yours already stays there' "$(list 'p1 ok zones' 'chan:0,439500000 chan:9,424887500')" \
+ 'Tests: T439500, T424887; TETRA 420-430: 9999 422.6125; TETRA 410-420: 16383 419.6000|'
+check 'the same frequency as FM or direct mode is no such one' "$(list 'p1 ok zones' 'chan:0,422612500 chan:9,424887500,1')" "Tests: T422612, T424887; $ALL"
+check 'held, Back, another key: nothing saved, still the list' "$(list 'p1 p1 p1 back p1 5 p1 up zones tetra' | cut -d' ' -f1-2)" '|scan 3'
+check 'while it searches: not yet' "$(run "$LIST t:30000 p1 ok t:200 zones" '' 'open:-1')" '|'
+check 'nothing found' "$(run 'vfo:412000000 open:252 t:75000 p1 ok zones' '' 'open:-1')" '|'
+check 'saved as a network, receive only' "$(list 'p1 ok open:-1 sel:0,1 t:500 rec')" '1234 424.8875 424887500/0 26:2 27:9 28:129|'
+check 'P1 on the calls: the zone of its band too' "$(list 'p1 # t:3000 ok t:3000 p1 t:100 back t:300 zones')" \
+ 'TETRA 420-430: 1234 424.8875, 901-9999; TETRA 410-420: 16383 419.6000|'
+# a busy band: 20 cells
+T=; B=; i=0
+while [ $i -lt 20 ]; do
+  "$gen" "$tmp/n$i" 901 $((100+i)) 5 77 $((808+18*i)) 0 0 0.5 || exit 1
+  hz=$((420200000+450000*i)); T="$T,$hz=$tmp/n$i"; B="$B st:$i,$hz,-$((70+i))"; i=$((i+1))
+done
+export SIM_TETRA="${T#,}"
+check 'a busy band: all 20' "$(run "vfo:422612500 $B open:252 t:110000 p1 ok zones" '' 'open:-1' | tr ',' '\n' | grep -cE ' 1[01][0-9] 42')" '20'
 printf '%d of %d TETRA channel checks passed\n' $((count-fails)) "$count"
 [ "$fails" = 0 ]
