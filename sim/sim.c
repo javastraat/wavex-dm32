@@ -218,6 +218,10 @@ int main(int argc, char **argv)
 				if (m == 9) chm_set_tetra_direct(&c, (int)d);
 				chans_add(z, -1, &c); continue;
 			}
+			if (!strcmp(t, "zones")) {	// tests: your zones, each with its channels
+				for (int z = 0; z < chans_zones(); z++) { printf("%s%s:", z ? "; " : "", chans_zone_name(z)); for (int i = 0; i < chans_zone_len(z); i++) printf("%s%s", i ? ", " : " ", chans_get(z, i)->name); }
+				printf("|"); continue;
+			}
 			if (!strcmp(t, "rec")) {	// tests: the channel in use as its 40 bytes, those that are not 0
 				uint8_t r[40]; chans_encode(zone_chan(radio_zone(), radio_index()), r);
 				printf("%s %u/%u", rv.name, rd32_(r + 14), rd32_(r + 18)); for (int i = 22; i < 40; i++) if (r[i]) printf(" %d:%d", i, r[i]);
@@ -423,7 +427,7 @@ int main(int argc, char **argv)
 			if (!strcmp(t, "lock")) { int ui_key_locked(void); printf("%d|", ui_key_locked()); continue; }	// tests: the keys locked
 			if (!strcmp(t, "tg")) { printf("%u/%u|", (unsigned)rv.tg, (unsigned)rv.ts); continue; }	// EA7JRS: tests: the talk group and slot in use
 			if (!strcmp(t, "cc")) { printf("%u|", (unsigned)rv.cc); continue; }	// 1.7: tests: the colour code in use (Quick settings)
-			if (!strncmp(t, "st:", 3)) {	// EA7JRS: tests: a signal on the air, st:<slot 0-11>,<Hz>,<dBm> (slots past the last are added)
+			if (!strncmp(t, "st:", 3)) {	// EA7JRS: tests: a signal on the air, st:<slot 0-23>,<Hz>,<dBm> (slots past the last are added)
 				void sim_station(int, uint32_t, int); void sim_stations(int); static int nst_used;
 				int i = atoi(t + 3); const char *c1 = strchr(t, ','); const char *c2 = c1 ? strchr(c1 + 1, ',') : 0;
 				if (c1 && c2) { sim_station(i, (uint32_t)atol(c1 + 1), atoi(c2 + 1)); if (i + 1 > nst_used) nst_used = i + 1; sim_stations(nst_used); }

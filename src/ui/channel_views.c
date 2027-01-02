@@ -274,7 +274,7 @@ static void ed_row(int i, char *a, char *b)
 	case EF_ROOM: if (!chm_room(&ed_c)) put_s(b, "None"); else put_named(b, TGN_YSF, chm_room(&ed_c)); break;
 	case EF_YSFVW: v = chm_ysf_vw(&ed_c); put_s(b, v < 0 ? (radio_ysf_vw_default() ? "Default (VW)" : "Default (DN)") : v ? "VW" : "DN"); break;
 	case EF_NET: put_s(b, chm_tetra_direct(&ed_c) ? "Direct mode" : "Network"); break;
-	case EF_ZONE: put_s(b, ed_mz == TETRA_NEW ? "TETRA (new)" : zone_name(ed_mz + 3)); break;
+	case EF_ZONE: if (ed_mz == TETRA_NEW) tetra_zone_name(b, ed_c.rx); else put_s(b, zone_name(ed_mz + 3)); break;
 	case EF_CAN: v = chm_can(&ed_c); if (v < 0) put_s(b, "Default"); else put_u(b, (uint32_t)v, 1, ' '); break;
 	case EF_CANONLY: put_s(b, chm_can_only(&ed_c) ? "This CAN" : "Every CAN"); break;
 	case EF_M17TO: v = chm_m17_to(&ed_c); put_s(b, v == M17TO_ALL ? "@ALL" : v == M17TO_ECHO ? "ECHO" : "Default"); break;
@@ -311,10 +311,21 @@ static void ched_open(int z, int i, const chan_t *src)		// i < 0: a new channel 
 	ui_screen_list()->count = 0; ed_build();
 	ched_draw();
 }
+void tetra_zone_name(char *t, uint32_t hz)	// (470 MHz itself is the end of the last band)
+{
+	uint32_t lo = (hz >= 470000000u ? 460000000u : hz) / 10000000u * 10u;
+	t = put_s(t, "TETRA "); t = put_u(t, lo, 3, ' '); *t++ = '-'; put_u(t, lo + 10u, 3, ' ');
+}
+int tetra_zone(uint32_t hz)
+{
+	char t[20];
+	tetra_zone_name(t, hz);
+	for (int k = 0; k < chans_zones(); k++) if (!strcmp(chans_zone_name(k), t)) return k;
+	return -1;
+}
 void ched_new_tetra(const chan_t *c)
 {
-	int z = TETRA_NEW;
-	for (int k = 0; k < chans_zones() && z == TETRA_NEW; k++) if (!strcmp(chans_zone_name(k), "TETRA")) z = k;
+	int z = tetra_zone(c->rx);		// (-1 is TETRA_NEW)
 	ed_back_app = -1;
 	ched_open(3, -1, c);
 	ed_mz = z; ed_tetra = 1;
@@ -474,7 +485,10 @@ static void ched_leave(int save)
 	if (ed_tetra && !save) { open_app(A_TETRA); return; }
 	int ok = 1, z = ed_mz + 3;
 	if (save && ed_mz == TETRA_NEW) {
-		ed_mz = radio_new_zone("TETRA"); z = ed_mz + 3;
+		char nm[20];
+		tetra_zone_name(nm, ed_c.rx);
+		if ((ed_mz = tetra_zone(ed_c.rx)) < 0) ed_mz = radio_new_zone(nm);	// (there already: that one)
+		z = ed_mz + 3;
 		if (ed_mz < 0) { ui_toast("Not saved: no room for a zone"); return; }
 	}
 	if (save) {

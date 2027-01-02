@@ -12,10 +12,10 @@ rf_status_t rf = { 'A', 0, 0, 0, 55, 0, -128, 0, 0, 0, 0 };
 static uint32_t at;
 int board_rtc_read(uint8_t values[7]) { return 0; }
 int board_rtc_write(uint16_t day, uint8_t hour, uint8_t minute, uint8_t second) { return 0; }
-static struct { uint32_t f; int d; } st[12] = { {146520000,-70},{162550000,-85},{162400000,-104},{462562500,-95},{146640000,-100} };
+static struct { uint32_t f; int d; } st[24] = { {146520000,-70},{162550000,-85},{162400000,-104},{462562500,-95},{146640000,-100} };
 static unsigned nst = 5;
-void sim_stations(int n) { nst = n < 0 ? 0 : n > 12 ? 12 : (unsigned)n; }		// the web emulator's "Signals on the air"
-void sim_station(int i, uint32_t hz, int dbm) { if (i >= 0 && i < 12) { st[i].f = hz; st[i].d = dbm; } }
+void sim_stations(int n) { nst = n < 0 ? 0 : n > 24 ? 24 : (unsigned)n; }		// the web emulator's "Signals on the air"
+void sim_station(int i, uint32_t hz, int dbm) { if (i >= 0 && i < 24) { st[i].f = hz; st[i].d = dbm; } }
 static int fake(uint32_t hz)	// signals: by default 146.52 strong, 162.55 (NOAA 1) medium, 162.40 weak, 462.5625
 {
 	int best = -128;
@@ -438,13 +438,13 @@ const tetra_tables_t *tetra_tables_room(void)	// SIM_TETRA_TABLES: made-up speec
 }
 int c7_wide_take(int16_t *out, int n)
 {
-	static struct { uint32_t hz; int16_t *x; long n; } c[8]; static int nc = -1;
+	static struct { uint32_t hz; int16_t *x; long n; } c[24]; static int nc = -1;
 	if (!wide_on || sim_ms * 32 - wide_from < (uint32_t)n) return 0;
 #ifndef WASM
 	if (nc < 0) {
 		nc = 0;
 		char *e = getenv("SIM_TETRA") ? strdup(getenv("SIM_TETRA")) : 0;
-		for (char *t = e, *next; t && nc < 8; t = next) {	// (not strtok: the script is being read with it)
+		for (char *t = e, *next; t && nc < 24; t = next) {	// (not strtok: the script is being read with it)
 			next = strchr(t, ','); if (next) *next++ = 0;
 			char *f = strchr(t, '='); if (!f) continue;
 			*f++ = 0; c[nc].hz = (uint32_t)atol(t); c[nc].x = sim_load(f, &c[nc].n); c[nc].n /= 2;
